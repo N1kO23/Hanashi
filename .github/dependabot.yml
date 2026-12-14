@@ -26,6 +26,10 @@ updates:
       # core while building. flutter_webrtc is the version LiveKit pins.
       - dependency-name: livekit_client
       - dependency-name: flutter_webrtc
+      # 5.0.0 breaks the Android build (see app/pubspec.yaml), which CI does
+      # not build for pull requests.
+      - dependency-name: emoji_picker_flutter
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: gomod
     directory: /server

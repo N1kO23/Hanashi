@@ -1,7 +1,7 @@
 name: hanashi
 description: "Hanashi, a self-hostable chat app."
 publish_to: 'none'
-version: 1.1.1+1
+version: 1.1.2+1
 
 resolution: workspace
 
@@ -23,7 +23,10 @@ dependencies:
   device_info_plus: ^13.3.0
   drift: ^2.35.2
   drift_flutter: ^0.3.1
-  emoji_picker_flutter: ^5.0.0
+  # 5.0.0's own android/gradle.properties says android.builtInKotlin=true,
+  # which overrides this app's false: nothing compiles its Kotlin, and the
+  # Android build fails. Held at 4.x until a release fixes that.
+  emoji_picker_flutter: ^4.5.4
   file_picker: ^13.1.0
   flutter:
     sdk: flutter

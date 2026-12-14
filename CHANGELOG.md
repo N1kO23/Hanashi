@@ -6,7 +6,7 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
-## [1.1.1] - 2026-12-14
+## [1.1.2] - 2026-12-14
 
 ### Security
 
@@ -19,8 +19,6 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ### Changed
 
-- The emoji picker has the emoji of Unicode 17.0, and searching it for a
-  country's name finds its flag.
 - The server image is based on Alpine 3.25, with updated Go dependencies
   (the MySQL driver, `golang.org/x/crypto`). Updating the server is optional.
 - `docker-compose.yml` runs LiveKit 1.14.0, a release that fixes security
@@ -29,6 +27,12 @@ a release says so. Each release's notes on GitHub are its section here.
   `docker compose --profile calls up -d`.
 - Updated the app's other dependencies, and the Flutter it is built with
   (3.50.3).
+
+## [1.1.1] - 2026-12-14
+
+Not released: its Android app did not build. Its server image (`1.1.1`)
+was published, and is the same server as 1.1.2 but for the version it
+reports. Everything it was to bring is in 1.1.2.
 
 ## [1.1.0] - 2026-11-22
 
@@ -136,7 +140,8 @@ carries over from versions before 0.9 (see
 - Servers say where their source code is (`HANASHI_SOURCE_URL`), as the AGPL
   asks of a server run for others.
 
-[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...v1.1.2
 [1.1.1]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/N1kO23/Hanashi/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/N1kO23/Hanashi/compare/v1.0.4...v1.0.5
