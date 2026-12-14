@@ -6,13 +6,16 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-14
+
 ### Security
 
 - A device removed from a group could, while the others still kept the
   group's recent keys, send a message there that showed as sent by whoever
-  had since taken its place in the group. Fixed with openmls 4.1, which says
-  who signed each message, and the app now checks it. Update the app on every
-  device; servers need no update.
+  had since taken its place in the group
+  ([GHSA-4m7v-m7xw-779v](https://github.com/N1kO23/Hanashi/security/advisories/GHSA-4m7v-m7xw-779v)).
+  Fixed with openmls 4.1, which says who signed each message, and the app now
+  checks it. Update the app on every device; servers need no update.
 
 ### Changed
 
@@ -133,7 +136,8 @@ carries over from versions before 0.9 (see
 - Servers say where their source code is (`HANASHI_SOURCE_URL`), as the AGPL
   asks of a server run for others.
 
-[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/N1kO23/Hanashi/compare/v1.0.5...v1.1.0
 [1.0.5]: https://github.com/N1kO23/Hanashi/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/N1kO23/Hanashi/compare/v1.0.3...v1.0.4
