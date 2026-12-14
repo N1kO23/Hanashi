@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.50.0
+  FLUTTER_VERSION: 3.50.3
   # The MariaDB service of the test jobs (see server/internal/testdb).
   HANASHI_TEST_DSN: root:hanashi-test@tcp(127.0.0.1:3306)/
   APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage

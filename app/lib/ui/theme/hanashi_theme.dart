@@ -462,5 +462,10 @@ ThemeData buildHanashiTheme([
       focusedBorder: border(palette.replyAccent, 1.5),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    // What dialogs, sheets and drawers dim the app with: 54% black, as it was
+    // made with, not the lighter scrim Material 3 has from material_ui 1.12.
+    dialogTheme: const DialogThemeData(barrierColor: Colors.black54),
+    bottomSheetTheme: const BottomSheetThemeData(modalBarrierColor: Colors.black54),
+    drawerTheme: const DrawerThemeData(scrimColor: Colors.black54),
   );
 }

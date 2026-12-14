@@ -6,6 +6,27 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
+### Security
+
+- A device removed from a group could, while the others still kept the
+  group's recent keys, send a message there that showed as sent by whoever
+  had since taken its place in the group. Fixed with openmls 4.1, which says
+  who signed each message, and the app now checks it. Update the app on every
+  device; servers need no update.
+
+### Changed
+
+- The emoji picker has the emoji of Unicode 17.0, and searching it for a
+  country's name finds its flag.
+- The server image is based on Alpine 3.25, with updated Go dependencies
+  (the MySQL driver, `golang.org/x/crypto`). Updating the server is optional.
+- `docker-compose.yml` runs LiveKit 1.14.0, a release that fixes security
+  issues in LiveKit. If you run calls, update it:
+  `docker compose --profile calls pull livekit`, then
+  `docker compose --profile calls up -d`.
+- Updated the app's other dependencies, and the Flutter it is built with
+  (3.50.3).
+
 ## [1.1.0] - 2026-11-22
 
 ### Fixed

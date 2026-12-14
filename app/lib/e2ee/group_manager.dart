@@ -1249,10 +1249,20 @@ class GroupManager {
         log('$what: it is a ${result.messageType.name}, not a message');
         return null;
       }
-      // The MLS sender must be the device the header names.
-      final sender = (await _leaves(wire.conv)).where((l) => l.index == result.senderIndex).firstOrNull;
-      if (sender == null || sender.userId != wire.from || sender.deviceId != wire.device) {
-        _log.warning('$what: the group says ${sender?.userId}/${sender?.deviceId} sent it');
+      // The MLS sender must be the device the header names: the one that
+      // signed it, as the epoch it was sent in has it, and still the one in
+      // its leaf. A message of a past epoch still decrypts, and its leaf may
+      // be another device's since: one removed could otherwise pass for
+      // whoever has its leaf now.
+      final named = (userId: wire.from, deviceId: wire.device);
+      final signer = MlsLeaf.identityOf(result.senderCredential);
+      if (signer != named) {
+        _log.warning('$what: the group says ${signer?.userId}/${signer?.deviceId} sent it');
+        return null;
+      }
+      final leaf = (await _leaves(wire.conv)).where((l) => l.index == result.senderIndex).firstOrNull;
+      if (leaf == null || (userId: leaf.userId, deviceId: leaf.deviceId) != named) {
+        log('$what: it is from epoch ${result.messageEpoch}, and the device is no longer in the group');
         return null;
       }
       final contentKey = ContentKey.fromBytes(result.applicationMessage!);

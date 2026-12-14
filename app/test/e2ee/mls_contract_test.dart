@@ -219,6 +219,27 @@ void main() {
     await expectLater(bob.read(gid, await alice.write(gid, 'secret')), throwsA(anything));
   });
 
+  test('a message of a past epoch names who signed it, not who holds its leaf now', () async {
+    // Bob is removed and Carol gets his leaf. Bob, who never took the
+    // removal, still writes in the epoch he was in, which Alice keeps.
+    await alice.engine.removeMembers(groupIdBytes: gid, signerBytes: alice.signer, memberIndices: [1]);
+    final carol = await _Device.create('carol/d1');
+    await alice.engine.addMembers(
+      groupIdBytes: gid,
+      signerBytes: alice.signer,
+      keyPackagesBytes: [await carol.keyPackage()],
+    );
+    expect(await alice.members(gid), ['alice/d1', 'carol/d1']);
+    final result = await alice.engine.processMessageWithInspect(
+      groupIdBytes: gid,
+      messageBytes: await bob.write(gid, 'not from carol'),
+    );
+    expect(utf8.decode(result.applicationMessage!), 'not from carol', reason: 'a kept epoch takes its messages');
+    expect((result.senderIndex, result.messageEpoch, result.epoch), (1, BigInt.one, BigInt.from(3)));
+    expect(MlsLeaf.identityOf(result.senderCredential), (userId: 'bob', deviceId: 'd1'));
+    expect(MlsLeaf.identityOf(null), isNull);
+  });
+
   test('a Welcome to a group this device is in is refused, and the group stays as it was', () async {
     // Someone else makes a group of their own under the same ID, and invites Bob to it.
     final mallory = await _Device.create('mallory/d1');

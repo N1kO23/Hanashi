@@ -33,15 +33,24 @@ class MlsLeaf {
 
   /// Leaves whose credential is not `userId/deviceId` are invalid by design.
   static MlsLeaf? parse(MlsMemberInfo member) {
-    final identity = utf8.decode(MlsCredential.deserialize(bytes: member.credential).identity(), allowMalformed: true);
-    final slash = identity.lastIndexOf('/');
-    if (slash <= 0) return null;
+    final identity = identityOf(member.credential);
+    if (identity == null) return null;
     return MlsLeaf(
       index: member.index,
-      userId: identity.substring(0, slash),
-      deviceId: identity.substring(slash + 1),
+      userId: identity.userId,
+      deviceId: identity.deviceId,
       signatureKey: base64.encode(member.signatureKey),
     );
+  }
+
+  /// The device a serialized [credential] names, if it names one as
+  /// `userId/deviceId`.
+  static ({String userId, String deviceId})? identityOf(Uint8List? credential) {
+    if (credential == null) return null;
+    final identity = utf8.decode(MlsCredential.deserialize(bytes: credential).identity(), allowMalformed: true);
+    final slash = identity.lastIndexOf('/');
+    if (slash <= 0) return null;
+    return (userId: identity.substring(0, slash), deviceId: identity.substring(slash + 1));
   }
 
   @override

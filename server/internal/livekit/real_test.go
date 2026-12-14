@@ -14,7 +14,7 @@ import (
 )
 
 // liveKitImage is the LiveKit server the opt-in test runs against.
-const liveKitImage = "livekit/livekit-server:v1.13.11"
+const liveKitImage = "livekit/livekit-server:v1.14.0"
 
 type hook struct {
 	auth string

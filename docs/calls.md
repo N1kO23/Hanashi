@@ -246,7 +246,7 @@ To run LiveKit by itself instead (the server outside Docker):
 
 ```
 docker run --rm --network host -v $PWD/livekit.yaml:/etc/livekit.yaml:ro \
-  livekit/livekit-server:v1.13.11 --config /etc/livekit.yaml
+  livekit/livekit-server:v1.14.0 --config /etc/livekit.yaml
 ```
 
 Then use the webhook URL `http://127.0.0.1:8080/livekit/webhook` in
