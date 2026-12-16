@@ -7,6 +7,7 @@ import 'package:mime/mime.dart';
 import 'package:hanashi_protocol/hanashi_protocol.dart';
 
 import 'media_cache.dart';
+import 'webp_alpha.dart';
 
 /// Size and first-frame image of a video, produced by the platform player.
 class VideoInfo {
@@ -47,8 +48,8 @@ class AttachmentException implements Exception {
 /// points wide, about 900 pixels on a phone.
 const previewSize = 1280;
 
-/// Formats the `image` package can decode for thumbnails. Others (e.g. HEIC)
-/// are sent as plain files.
+/// Formats the `image` package can decode for thumbnails. Others (e.g. HEIC),
+/// and pictures it cannot read, are sent as plain files.
 const _decodableImages = {'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'};
 
 /// The MIME type of a file called [name] that starts with [header]. The
@@ -159,7 +160,7 @@ typedef _Thumbnail = ({String path, String mime});
 /// Writes a thumbnail at [base] (plus its extension) and returns it with the
 /// upright image size, or null if the image cannot be decoded.
 ({_Thumbnail thumb, int width, int height})? _imageThumbnail(String path, String base) {
-  final decoded = img.decodeImage(File(path).readAsBytesSync());
+  final decoded = _decode(File(path).readAsBytesSync());
   if (decoded == null) return null;
   final image = img.bakeOrientation(decoded.frames.first);
   return (thumb: _writeThumb(image, base), width: image.width, height: image.height);
@@ -167,8 +168,18 @@ typedef _Thumbnail = ({String path, String mime});
 
 /// A thumbnail of a video's first frame, [jpeg] from the player.
 _Thumbnail? _frameThumbnail(Uint8List jpeg, String base) {
-  final image = img.decodeImage(jpeg);
+  final image = _decode(jpeg);
   return image == null ? null : _writeThumb(image, base);
+}
+
+/// [bytes] decoded; null if they are not a picture the `image` package can
+/// read.
+img.Image? _decode(Uint8List bytes) {
+  try {
+    return img.decodeImage(withStoredWebPAlpha(bytes));
+  } on img.ImageException {
+    return null;
+  }
 }
 
 _Thumbnail _writeThumb(img.Image image, String base) {
@@ -225,7 +236,7 @@ Future<PreparedPicture> _preparePicture(
 }
 
 ({Uint8List bytes, String mime, int width, int height})? _fitPicture(String path, int size) {
-  final decoded = img.decodeImage(File(path).readAsBytesSync());
+  final decoded = _decode(File(path).readAsBytesSync());
   if (decoded == null) return null;
   final image = _shrink(img.bakeOrientation(decoded.frames.first), size);
   final (bytes, mime) = _encodePicture(image);
@@ -259,11 +270,19 @@ Future<LinkImage?> linkImage(Uint8List bytes) => Isolate.run(() => _linkImage(by
 Future<LinkPicture?> linkThumbnail(Uint8List bytes) async => (await linkImage(bytes))?.picture;
 
 LinkImage? _linkImage(Uint8List bytes) {
+  try {
+    return _readLinkImage(bytes);
+  } on img.ImageException {
+    return null;
+  }
+}
+
+LinkImage? _readLinkImage(Uint8List bytes) {
   final decoder = img.findDecoderForData(bytes);
   final info = decoder?.startDecode(bytes);
   if (info == null || info.width <= 0 || info.height <= 0 || info.width * info.height > _maxLinkPixels) return null;
   final animated = (decoder is img.GifDecoder || decoder is img.WebPDecoder) && info.numFrames > 1;
-  final decoded = decoder!.decode(bytes, frame: 0);
+  final decoded = decoder!.decode(withStoredWebPAlpha(bytes, firstFrame: true), frame: 0);
   if (decoded == null) return null;
   final image = img.bakeOrientation(decoded);
   final picture = _shrink(image, previewSize);
@@ -299,7 +318,7 @@ Future<File> prepareAvatar(String path, Directory tempDir) async {
 }
 
 bool _writeAvatar(String path, String out) {
-  final decoded = img.decodeImage(File(path).readAsBytesSync());
+  final decoded = _decode(File(path).readAsBytesSync());
   if (decoded == null) return false;
   final image = img.bakeOrientation(decoded.frames.first);
   final side = image.width < image.height ? image.width : image.height;

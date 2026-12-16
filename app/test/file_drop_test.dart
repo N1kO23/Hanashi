@@ -130,7 +130,8 @@ void main() {
     expect(repository.sent, hasLength(2));
   }, variant: _desktop);
 
-  testWidgets('a pasted image goes out as a picture once confirmed; text pastes as usual', (tester) async {
+  testWidgets('a pasted image goes out as a picture once confirmed; text pastes as usual; one this device cannot read '
+      'says so', (tester) async {
     final repository = await openClubRoom(tester);
     // As Windows hands it out.
     clipboardHolds(tester, image: img.encodeBmp(img.Image(width: 6, height: 4)));
@@ -149,6 +150,18 @@ void main() {
     await paste(tester);
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byKey(const Key('composer-field'))).controller!.text, 'Snacks at five');
+    expect(find.byKey(const Key('send-files-dialog')), findsNothing);
+    expect(repository.sent, hasLength(1));
+
+    // This one says it is 20000 pixels square: more than the image package
+    // reads.
+    final huge = img.encodeBmp(img.Image(width: 6, height: 4));
+    ByteData.sublistView(huge)
+      ..setInt32(18, 20000, Endian.little)
+      ..setInt32(22, 20000, Endian.little);
+    clipboardHolds(tester, image: huge);
+    await paste(tester);
+    await pumpUntilShown(tester, find.text('The clipboard holds an image this device cannot read'));
     expect(find.byKey(const Key('send-files-dialog')), findsNothing);
     expect(repository.sent, hasLength(1));
   }, variant: _desktop);

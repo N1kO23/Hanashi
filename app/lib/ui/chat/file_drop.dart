@@ -163,8 +163,12 @@ Future<LocalFile> _pastedImage(Uint8List bytes, Directory tempDir) async {
   var data = bytes;
   if (extension == null) {
     final png = await Isolate.run(() {
-      final image = img.decodeImage(bytes);
-      return image == null ? null : img.encodePng(image);
+      try {
+        final image = img.decodeImage(bytes);
+        return image == null ? null : img.encodePng(image);
+      } on img.ImageException {
+        return null;
+      }
     });
     if (png == null) throw const AttachmentException('The clipboard holds an image this device cannot read');
     (data, extension) = (png, 'png');

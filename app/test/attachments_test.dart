@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -137,5 +138,71 @@ void main() {
 
     final text = File('${dir.path}/notes.txt')..writeAsStringSync('not an image');
     await expectLater(prepareSticker(text.path, dir), throwsA(isA<AttachmentException>()));
+  });
+
+  group('WebPs whose transparency the image package misreads', () {
+    // Made by libwebp 1.6.0's tools, with their defaults, from pictures
+    // see-through in rings: ring(x, y) at each pixel (an animation's first
+    // frame; its second has the rings moved on). The image package (4.13.1)
+    // throws for the square one and the animation, and gets 1808 pixels of
+    // the short one wrong; see webp_alpha.dart.
+    int ring(int x, int y) => (x * x + y * y) ~/ 64 % 8 * 36;
+    final square = File('test/fixtures/alpha_rings.webp').readAsBytesSync();
+    final short = File('test/fixtures/alpha_rings_short.webp').readAsBytesSync();
+    final animated = File('test/fixtures/alpha_rings_animated.webp').readAsBytesSync();
+
+    /// The pixels of [image] not as see-through as the rings.
+    List<(num, num)> offRings(img.Image image) => [
+      for (final p in image)
+        if (p.a != ring(p.x, p.y)) (p.x, p.y),
+    ];
+
+    test('the image package still misreads them (once it does not, remove webp_alpha.dart)', () {
+      expect(() => img.decodeWebP(square), throwsA(isA<img.ImageException>()));
+    });
+
+    test('sent as pictures and in link previews, see-through where they are', () async {
+      for (final (name, bytes, height) in [
+        ('rings.webp', square, 128),
+        ('short.webp', short, 24),
+        ('animated.webp', animated, 128),
+      ]) {
+        final file = File('${dir.path}/$name')..writeAsBytesSync(bytes);
+        final sent = await prepareAttachment(path: file.path, name: name, tempDir: Directory('${dir.path}/tmp'));
+        expect(
+          (sent.type, sent.media.mime, sent.media.width, sent.media.height),
+          (MessageType.image, 'image/webp', 128, height),
+        );
+        expect(offRings(img.decodePng(File(sent.thumbnailPath!).readAsBytesSync())!), isEmpty, reason: name);
+      }
+      for (final bytes in [square, animated]) {
+        final link = (await linkImage(bytes))!;
+        expect((link.mime, link.animated, link.picture.mime), ('image/webp', bytes == animated, 'image/png'));
+        expect(offRings(img.decodePng(link.picture.bytes)!), isEmpty);
+      }
+    });
+
+    test('made emojis, stickers and profile pictures', () async {
+      final path = '${dir.path}/rings.webp';
+      File(path).writeAsBytesSync(square);
+      for (final made in [await prepareEmoji(path, dir), await prepareSticker(path, dir)]) {
+        expect((made.width, made.height, made.mime), (128, 128, 'image/png'));
+        expect(offRings(img.decodePng(made.file.readAsBytesSync())!), isEmpty);
+      }
+      final avatar = img.decodeJpg((await prepareAvatar(path, dir)).readAsBytesSync())!;
+      expect((avatar.width, avatar.height), (avatarSize, avatarSize));
+    });
+  });
+
+  test('a picture this device cannot read goes as a file, and makes no emoji, sticker or profile picture', () async {
+    final cut = Uint8List.sublistView(File('test/fixtures/alpha_rings.webp').readAsBytesSync(), 0, 2200);
+    final path = '${dir.path}/cut.webp';
+    File(path).writeAsBytesSync(cut);
+    final sent = await prepareAttachment(path: path, name: 'cut.webp', tempDir: Directory('${dir.path}/tmp'));
+    expect((sent.type, sent.media.mime, sent.thumbnailPath), (MessageType.file, 'image/webp', null));
+    for (final make in [prepareEmoji, prepareSticker, prepareAvatar]) {
+      await expectLater(make(path, dir), throwsA(isA<AttachmentException>()));
+    }
+    expect(await linkImage(cut), isNull);
   });
 }

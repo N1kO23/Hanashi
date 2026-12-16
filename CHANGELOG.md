@@ -6,6 +6,15 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Some WebP pictures with see-through parts, as stickers and emojis often
+  have, could not be sent, made into an emoji or a sticker, or used as a
+  profile picture, and nothing said why; others came out see-through in the
+  wrong places. Now they work, and a picture the app cannot read at all goes
+  as a file; making an emoji, a sticker or a profile picture of one, or
+  pasting one, says so.
+
 ### Added
 
 - React with custom emojis: your own, and the group's, from a new tab in the
