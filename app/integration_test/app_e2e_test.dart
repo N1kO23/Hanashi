@@ -466,7 +466,7 @@ void main() {
       tester,
       () => kumiko.messagesIf(
         conv,
-        (l) => l.any((m) => m.envelope.text == 'Welcome back, Sota!' && m.reactions['👍'] != null),
+        (l) => l.any((m) => m.envelope.text == 'Welcome back, Sota!' && m.reactions[const Reaction('👍')] != null),
       ),
       reason: "Kumiko sees Sota's reaction",
     );

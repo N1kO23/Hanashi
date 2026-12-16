@@ -2,6 +2,7 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hanashi_protocol/hanashi_protocol.dart';
 
+import '../../data/models.dart';
 import '../theme/hanashi_theme.dart';
 
 /// How the emoji picker looks, in the composer and when reacting.
@@ -32,14 +33,20 @@ Config emojiPickerConfig(HanashiPalette palette, {required double height, bool b
 );
 
 /// Where a tab's choices go: emoji into the message being written, GIFs and
-/// stickers out as messages of their own.
+/// stickers out as messages of their own; or, when reacting to a message,
+/// the emoji chosen to [onReaction].
 class ExpressionTarget {
-  const ExpressionTarget({required this.text, this.conversationId, this.onGif, this.onSticker});
+  const ExpressionTarget({this.text, this.onReaction, this.conversationId, this.onGif, this.onSticker})
+    : assert((text == null) != (onReaction == null), 'Writing, or reacting');
 
-  /// The composer's text, edited at the cursor.
-  final TextEditingController text;
+  /// The composer's text, edited at the cursor; null when reacting.
+  final TextEditingController? text;
 
-  /// The chat being written in (a group's custom emojis show for it).
+  /// Takes the emoji chosen as a reaction, instead of writing it.
+  final ValueChanged<Reaction>? onReaction;
+
+  /// The chat being written or reacted in (a group's custom emojis show for
+  /// it).
   final String? conversationId;
 
   /// Sends a GIF; without it, there is no GIF tab.
@@ -59,16 +66,23 @@ class ExpressionTab {
   final Widget Function(BuildContext context, ExpressionTarget target, double height) build;
 }
 
-/// Emoji, inserted where the cursor is.
+/// Emoji, inserted where the cursor is (or, when reacting, chosen).
 final emojiTab = ExpressionTab(
   id: 'emoji',
   icon: Icons.emoji_emotions_outlined,
   label: 'Emoji',
-  build: (context, target, height) => EmojiPicker(
-    key: const Key('composer-emoji-picker'),
-    textEditingController: target.text,
-    config: emojiPickerConfig(context.palette, height: height, backspace: true),
-  ),
+  build: (context, target, height) => switch (target.onReaction) {
+    final onReaction? => EmojiPicker(
+      key: const Key('emoji-picker'),
+      onEmojiSelected: (_, emoji) => onReaction(Reaction(emoji.emoji)),
+      config: emojiPickerConfig(context.palette, height: height),
+    ),
+    null => EmojiPicker(
+      key: const Key('composer-emoji-picker'),
+      textEditingController: target.text,
+      config: emojiPickerConfig(context.palette, height: height, backspace: true),
+    ),
+  },
 );
 
 /// What the composer can open under the input: emoji, GIFs and stickers, as

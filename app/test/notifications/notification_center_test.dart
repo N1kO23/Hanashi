@@ -173,8 +173,16 @@ void main() {
     await center.update();
     final mine = await deliver(Envelope.text(conv: 'dm', from: me, text: 'Parfait after school?'));
     final theirs = await deliver(Envelope.text(conv: 'club', from: naoko, text: 'Report done'));
-    Future<void> react(String from, Envelope target, String emoji, {bool remove = false}) =>
-        deliver(Envelope.reaction(conv: target.conv, from: from, target: target.id, emoji: emoji, remove: remove));
+    Future<void> react(String from, Envelope target, String emoji, {MediaRef? picture, bool remove = false}) => deliver(
+      Envelope.reaction(
+        conv: target.conv,
+        from: from,
+        target: target.id,
+        emoji: emoji,
+        picture: picture,
+        remove: remove,
+      ),
+    );
 
     await react(kumiko, mine, '👍');
     await react(kumiko, theirs, '🙏'); // Not about the user's message.
@@ -200,8 +208,25 @@ void main() {
       'Reacted ❤️ to "Parfait after school?"',
       'Reacted 😂 to "Parfait after school?"',
     ]);
+    // A custom emoji by its name; the name alone, without its picture, does
+    // not take it back.
+    const cheer = MediaRef(
+      hash: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+      size: 100,
+      mime: 'image/png',
+      key: 'a2V5',
+    );
+    await react(kumiko, mine, ':cheer:', picture: cheer);
+    await react(kumiko, mine, ':cheer:', remove: true);
+    await center.update();
+    expect(display.shown.last.lines.map((l) => l.text), [
+      'Reacted ❤️ to "Parfait after school?"',
+      'Reacted 😂 to "Parfait after school?"',
+      'Reacted :cheer: to "Parfait after school?"',
+    ]);
     await react(kumiko, mine, '❤️', remove: true);
     await react(kumiko, mine, '😂', remove: true);
+    await react(kumiko, mine, ':cheer:', picture: cheer, remove: true);
     await center.update();
     expect(display.active.containsKey('dm'), isFalse);
 

@@ -421,7 +421,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                   onEdit: _edit,
                 ),
                 onReply: (message) => _reply(message, nameOf),
-                onReact: (message, emoji, remove) => reactTo(ref, message, emoji, remove: remove),
+                onReact: (message, reaction, remove) => reactTo(ref, message, reaction, remove: remove),
                 onQuoteTap: (id) => _showMessage(id, list),
               ),
             ),
@@ -499,7 +499,7 @@ class _MessageList extends StatelessWidget {
     TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => true,
     _ => false,
   };
-  final void Function(ChatMessage message, String emoji, bool remove) onReact;
+  final void Function(ChatMessage message, Reaction reaction, bool remove) onReact;
   final void Function(String messageId) onQuoteTap;
   final String? highlighted;
 
@@ -557,7 +557,7 @@ class _MessageList extends StatelessWidget {
                 hoverActions: _hoverActions,
                 onReply: () => onReply(message),
                 onReactAt: (position) => onActions(message, position, reactionsOnly: true),
-                onReact: (emoji, remove) => onReact(message, emoji, remove),
+                onReact: (reaction, remove) => onReact(message, reaction, remove),
                 onQuoteTap: onQuoteTap,
                 isFirstInGroup: previous == null || newDay || !_continues(previous, message),
                 isLastInGroup:

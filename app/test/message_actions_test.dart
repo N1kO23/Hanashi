@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/foundation.dart';
@@ -7,16 +9,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hanashi/data/local/database.dart';
+import 'package:hanashi/data/mock_chat_repository.dart';
+import 'package:hanashi/data/models.dart';
 import 'package:hanashi/state/providers.dart';
 import 'package:hanashi/ui/chat/message_bubble.dart';
+import 'package:hanashi/ui/emojis/custom_emoji_image.dart';
+import 'package:hanashi_protocol/hanashi_protocol.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_app.dart';
 
+/// A custom emoji's picture.
+const _cheer = MediaRef(
+  hash: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+  size: 100,
+  mime: 'image/png',
+  width: 128,
+  height: 128,
+  key: 'a2V5',
+);
+
 void main() {
-  Future<void> openClubRoom(WidgetTester tester) async {
+  Future<void> openClubRoom(WidgetTester tester, [MockChatRepository? repo]) async {
     await setSurfaceSize(tester, const Size(1200, 800));
-    await tester.pumpWidget(testApp(testRepository()));
+    await tester.pumpWidget(testApp(repo ?? testRepository()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Club Room'));
     await tester.pumpAndSettle();
@@ -48,12 +64,12 @@ void main() {
     await pick('😂');
     await pick('👍');
     expect(bubbleWith(tester, question).message.reactions, {
-      '😂': ['sota@localhost'],
-      '👍': ['sota@localhost'],
+      const Reaction('😂'): ['sota@localhost'],
+      const Reaction('👍'): ['sota@localhost'],
     });
     await pick('😂');
     expect(bubbleWith(tester, question).message.reactions, {
-      '👍': ['sota@localhost'],
+      const Reaction('👍'): ['sota@localhost'],
     });
 
     // A chip adds the user's reaction next to the others', then takes it back.
@@ -65,14 +81,14 @@ void main() {
     await tester.tap(chip(snacks, '👍'));
     await tester.pumpAndSettle();
     expect(bubbleWith(tester, snacks).message.reactions, {
-      '👍': ['aiko@localhost', 'kumiko@localhost', 'sota@localhost'],
-      '❤️': ['sota@localhost'],
+      const Reaction('👍'): ['aiko@localhost', 'kumiko@localhost', 'sota@localhost'],
+      const Reaction('❤️'): ['sota@localhost'],
     });
     await tester.tap(chip(snacks, '👍'));
     await tester.pumpAndSettle();
     expect(bubbleWith(tester, snacks).message.reactions, {
-      '👍': ['aiko@localhost', 'kumiko@localhost'],
-      '❤️': ['sota@localhost'],
+      const Reaction('👍'): ['aiko@localhost', 'kumiko@localhost'],
+      const Reaction('❤️'): ['sota@localhost'],
     });
   });
 
@@ -107,31 +123,102 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('react-😀')));
     await tester.pumpAndSettle();
     expect(bubbleWith(tester, question).message.reactions, {
-      '😮': ['sota@localhost'],
+      const Reaction('😮'): ['sota@localhost'],
     });
     expect(await quick(), ['😮', '😀', '👍', '❤️', '😂', '😢']);
     // The picker keeps its own recent emoji in memory: not for other tests.
     await EmojiPickerUtils().clearRecentEmojis(key: GlobalKey<EmojiPickerState>());
   });
 
-  test('recent reactions are remembered after a restart', () async {
+  test('recent reactions are remembered after a restart, custom emojis with their pictures', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     ProviderContainer app() => ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+    Future<List<Reaction>> recent(ProviderContainer app) async {
+      app.read(recentReactionsProvider);
+      for (var i = 0; i < 50 && app.read(recentReactionsProvider).isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return app.read(recentReactionsProvider);
+    }
+
+    // As earlier versions kept them: just emoji. What is not one is left out.
+    await db.setValue(
+      'reactions.recent',
+      jsonEncode([
+        '🎉',
+        7,
+        {'emoji': ':cheer:'},
+      ]),
+    );
     final before = app();
+    expect(await recent(before), [const Reaction('🎉')]);
     before.read(recentReactionsProvider.notifier)
-      ..use('🎉')
-      ..use('👍');
+      ..use(const Reaction.custom('cheer', _cheer))
+      ..use(const Reaction('👍'));
     await Future<void>.delayed(const Duration(milliseconds: 50)); // Saved.
     before.dispose();
 
     final after = app();
     addTearDown(after.dispose);
-    after.read(recentReactionsProvider);
-    for (var i = 0; i < 50 && after.read(recentReactionsProvider).isEmpty; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+    final restored = await recent(after);
+    expect(restored, [const Reaction('👍'), const Reaction.custom('cheer', _cheer), const Reaction('🎉')]);
+    expect(restored[1].picture!.toJson(), _cheer.toJson());
+  });
+
+  testWidgets("custom emojis from the picker's tab, the group's and the user's own, each with its picture", (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({}); // For the emoji tab, which opens first.
+    final repo = testRepository();
+    addTearDown(repo.dispose);
+    const ours = MediaRef(
+      hash: 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
+      size: 100,
+      mime: 'image/png',
+      key: 'a2V5',
+    );
+    await repo.changeEmojis((_) => {'cheer': _cheer});
+    await repo.changeEmojis((_) => {'cheer': ours}, conversationId: 'club');
+    await openClubRoom(tester, repo);
+    const question = 'Is everyone coming to the meeting later?';
+    Future<void> pick(String key) async {
+      await tester.longPress(said(question));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('react-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expression-tab-custom')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
     }
-    expect(after.read(recentReactionsProvider), ['👍', '🎉']);
+
+    // Both are :cheer:. Written, it would be the group's here; a reaction
+    // carries the picture chosen.
+    await pick('group-emoji-cheer');
+    await pick('my-emoji-cheer');
+    expect(bubbleWith(tester, question).message.reactions, {
+      const Reaction.custom('cheer', ours): ['sota@localhost'],
+      const Reaction.custom('cheer', _cheer): ['sota@localhost'],
+    });
+    final chips = find.descendant(
+      of: find.ancestor(of: said(question), matching: find.byType(MessageBubble)),
+      matching: find.byKey(const ValueKey('reaction-:cheer:')),
+    );
+    expect(chips, findsNWidgets(2));
+    expect(find.descendant(of: chips, matching: find.byType(CustomEmojiImage)), findsNWidgets(2));
+
+    // They come first in the quick reactions now; the user's own, used last,
+    // taken back from there.
+    await tester.longPress(said(question));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('react-:cheer:')), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('react-😢')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('react-:cheer:')).first);
+    await tester.pumpAndSettle();
+    expect(bubbleWith(tester, question).message.reactions, {
+      const Reaction.custom('cheer', ours): ['sota@localhost'],
+    });
   });
 
   testWidgets('any emoji from the picker', (tester) async {
@@ -275,7 +362,7 @@ void main() {
     expect(find.byKey(const ValueKey('action-reply')), findsNothing); // Only reactions.
     await tester.tap(find.byKey(const ValueKey('react-😮')));
     await tester.pumpAndSettle();
-    expect(bubbleWith(tester, 'Yes! I will bring snacks.').message.reactions['😮'], ['sota@localhost']);
+    expect(bubbleWith(tester, 'Yes! I will bring snacks.').message.reactions[const Reaction('😮')], ['sota@localhost']);
 
     await mouse.moveTo(tester.getCenter(said('Is everyone coming to the meeting later?')));
     await tester.pumpAndSettle();

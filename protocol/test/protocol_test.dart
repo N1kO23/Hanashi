@@ -428,6 +428,53 @@ void main() {
         'key': 'a2V5',
       });
     });
+
+    test('a reaction can be a custom emoji: its :name:, with its picture', () {
+      final target = newUlid();
+      const cat = MediaRef(hash: _hash, size: 900, mime: 'image/png', name: 'cat.png', width: 128, key: 'a2V5');
+      final reaction = _roundTrip(
+        Envelope.reaction(conv: 'c', from: 'a@b', target: target, emoji: ':cat:', picture: cat),
+      );
+      // The name is what apps that do not know them show.
+      expect((reaction.emoji, reaction.preview), (':cat:', 'Reacted :cat:'));
+      expect(reaction.reactionPicture!.toJson(), CustomEmoji.picture(cat).toJson());
+      final removed = _roundTrip(
+        Envelope.reaction(conv: 'c', from: 'a@b', target: target, emoji: ':cat:', picture: cat, remove: true),
+      );
+      expect((removed.removesReaction, removed.reactionPicture?.hash), (true, _hash));
+      expect(
+        _roundTrip(Envelope.reaction(conv: 'c', from: 'a@b', target: target, emoji: '👍')).reactionPicture,
+        isNull,
+      );
+      expect(
+        () => Envelope.reaction(conv: 'c', from: 'a@b', target: target, emoji: '👍', picture: cat),
+        throwsArgumentError,
+      );
+
+      // Without its picture, a name is text; a malformed picture is left
+      // out, not the reaction.
+      MediaRef? pictureOf(String emoji, Object? emojis) =>
+          _roundTrip(reaction.withBody({'target': target, 'emoji': emoji, 'emojis': emojis})).reactionPicture;
+      final pictures = {'cat': cat.toJson()};
+      expect(pictureOf(':cat:', null), isNull);
+      expect(pictureOf(':dog:', pictures), isNull);
+      expect(pictureOf('cat', pictures), isNull);
+      expect(pictureOf(':cat: :cat:', pictures), isNull);
+      expect(pictureOf(':cat:', 'cat'), isNull);
+      expect(
+        pictureOf(':cat:', {
+          'cat': {...cat.toJson(), 'mime': 'application/pdf'},
+        }),
+        isNull,
+      );
+      expect(pictureOf(':cat:', pictures)?.hash, _hash);
+
+      expect(CustomEmoji.nameOf(':kumiko_happy:'), 'kumiko_happy');
+      for (final emoji in ['::', ':x:', ':Cat:', 'cat:', ':cat', ':a:b:', '👍']) {
+        expect(CustomEmoji.nameOf(emoji), isNull, reason: emoji);
+      }
+    });
+
     test('text messages carry a preview of a link in their text', () {
       const thumb = MediaRef(hash: _hash, size: 900, mime: 'image/jpeg', width: 480, height: 360, key: 'a2V5');
       const preview = LinkPreview(

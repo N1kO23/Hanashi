@@ -8,6 +8,7 @@ import 'package:hanashi_protocol/hanashi_protocol.dart';
 
 import '../../data/attachments.dart';
 import '../../data/custom_emojis.dart';
+import '../../data/models.dart';
 import '../../data/remote/api_client.dart';
 import '../../state/providers.dart';
 import '../chat/expression_panel.dart';
@@ -23,7 +24,11 @@ final customEmojiTab = ExpressionTab(
   build: (context, target, height) => CustomEmojiPicker(
     height: height,
     conversationId: target.conversationId,
-    onEmoji: (name) => insertAtCursor(target.text, ':$name:'),
+    writes: target.onReaction == null,
+    onEmoji: switch (target.onReaction) {
+      final onReaction? => (name, picture) => onReaction(Reaction.custom(name, picture)),
+      null => (name, _) => insertAtCursor(target.text!, ':$name:'),
+    },
   ),
 );
 
@@ -114,44 +119,54 @@ Future<void> keepEmoji(BuildContext context, WidgetRef ref, String name, MediaRe
   );
 }
 
-/// Shows a custom emoji from a message larger, with a way to add it to the
-/// user's own.
-Future<void> showCustomEmoji(BuildContext context, WidgetRef ref, String name, MediaRef picture) => showDialog<void>(
-  context: context,
-  builder: (dialog) => Consumer(
-    builder: (dialog, watching, _) {
-      final mine = watching.watch(myEmojisProvider).value ?? const {};
-      final kept = mine.values.any((p) => p.hash == picture.hash);
-      return AlertDialog(
-        key: const Key('custom-emoji-info'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CustomEmojiImage(name: name, picture: picture, size: 96),
-            const SizedBox(height: 12),
-            Text(':$name:', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            if (kept) ...[
-              const SizedBox(height: 4),
-              Text('In your emojis', style: TextStyle(fontSize: 13, color: context.palette.textMuted)),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')),
-          if (!kept)
-            FilledButton(
-              key: const Key('keep-emoji'),
-              onPressed: () {
-                Navigator.pop(dialog);
-                unawaited(keepEmoji(context, ref, name, picture));
-              },
-              child: const Text('Add to my emojis'),
+/// Shows a custom emoji from a message or a reaction larger, with a way to
+/// add it to the user's own; [detail] goes under its name (who reacted with
+/// it, say).
+Future<void> showCustomEmoji(BuildContext context, WidgetRef ref, String name, MediaRef picture, {String? detail}) =>
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => Consumer(
+        builder: (dialog, watching, _) {
+          final mine = watching.watch(myEmojisProvider).value ?? const {};
+          final kept = mine.values.any((p) => p.hash == picture.hash);
+          return AlertDialog(
+            key: const Key('custom-emoji-info'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CustomEmojiImage(name: name, picture: picture, size: 96),
+                const SizedBox(height: 12),
+                Text(':$name:', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                if (detail != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    detail,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: context.palette.textSecondary),
+                  ),
+                ],
+                if (kept) ...[
+                  const SizedBox(height: 4),
+                  Text('In your emojis', style: TextStyle(fontSize: 13, color: context.palette.textMuted)),
+                ],
+              ],
             ),
-        ],
-      );
-    },
-  ),
-);
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')),
+              if (!kept)
+                FilledButton(
+                  key: const Key('keep-emoji'),
+                  onPressed: () {
+                    Navigator.pop(dialog);
+                    unawaited(keepEmoji(context, ref, name, picture));
+                  },
+                  child: const Text('Add to my emojis'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
 
 /// Asks for a custom emoji's name, showing its [picture]: one not [taken] in
 /// its set. Null if the user gave none.
@@ -263,24 +278,30 @@ class _EmojiNameFormatter extends TextInputFormatter {
 
 enum _EmojiAction { keep, rename, remove }
 
-/// Custom emojis to write: a group's first, in a group, then the user's
-/// own, each set with a way to make one from an image. Tapping one writes
-/// `:name:`; a long press or right click renames it or removes it, or adds
-/// one of a group's to the user's own.
+/// Custom emojis to write or react with: a group's first, in a group, then
+/// the user's own, each set with a way to make one from an image. Tapping
+/// one chooses it; a long press or right click renames it or removes it, or
+/// adds one of a group's to the user's own.
 class CustomEmojiPicker extends ConsumerStatefulWidget {
   const CustomEmojiPicker({
     super.key,
     required this.height,
     required this.onEmoji,
     this.conversationId,
+    this.writes = true,
     this.pickImage = pickPicture,
   });
 
   final double height;
-  final ValueChanged<String> onEmoji;
+  final void Function(String name, MediaRef picture) onEmoji;
 
-  /// The chat being written in: a group's emojis show too.
+  /// The chat being written or reacted in: a group's emojis show too.
   final String? conversationId;
+
+  /// Whether the one chosen is written, as `:name:`: in a group, that is the
+  /// group's emoji of the name, so the user's own of a name the group has
+  /// cannot be chosen there. A reaction carries the picture chosen instead.
+  final bool writes;
 
   /// An image to make an emoji of; null if the user picked none.
   final Future<String?> Function() pickImage;
@@ -429,8 +450,8 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
               name: name,
               picture: set[name]!,
               // Here, :name: is the group's own.
-              shadowedBy: conversationId == null && theirs.containsKey(name) ? group?.title : null,
-              onTap: () => widget.onEmoji(name),
+              shadowedBy: widget.writes && conversationId == null && theirs.containsKey(name) ? group?.title : null,
+              onTap: () => widget.onEmoji(name, set[name]!),
               onMenu: (at) => _menu(at, name, set[name]!, conversationId, set),
             ),
         ],
@@ -449,7 +470,12 @@ class _CustomEmojiPickerState extends ConsumerState<CustomEmojiPicker> {
           ],
           header('My emojis'),
           grid(null, 'Add to my emojis', mine, 'my-emoji'),
-          if (mine.isEmpty) hint('Make one from an image, then write :its_name: in any chat.'),
+          if (mine.isEmpty)
+            hint(
+              widget.writes
+                  ? 'Make one from an image, then write :its_name: in any chat.'
+                  : 'Make one from an image, then react with it in any chat.',
+            ),
         ],
       ),
     );

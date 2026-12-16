@@ -184,16 +184,62 @@ void main() {
     await react(_naoko, '😂');
     await react(_naoko, '👍'); // Again: no change.
     expect((await message(original.id)).reactions, {
-      '👍': [_naoko, _kumiko],
-      '❤️': [_me],
-      '😂': [_naoko],
+      const Reaction('👍'): [_naoko, _kumiko],
+      const Reaction('❤️'): [_me],
+      const Reaction('😂'): [_naoko],
     });
     await react(_naoko, '👍', remove: true);
     await react(_me, '❤️', remove: true);
     expect((await message(original.id)).reactions, {
-      '👍': [_kumiko],
-      '😂': [_naoko],
+      const Reaction('👍'): [_kumiko],
+      const Reaction('😂'): [_naoko],
     });
+  });
+
+  test('custom emoji reactions are the same only with the same picture', () async {
+    final original = text(_kumiko, 'Practice at 5!');
+    await receive(original);
+    Future<void> react(String from, String emoji, {MediaRef? picture, bool remove = false}) => receive(
+      Envelope.reaction(
+        conv: 'c',
+        from: from,
+        target: original.id,
+        emoji: emoji,
+        picture: picture,
+        remove: remove,
+        now: next(),
+      ),
+    );
+    const cheer = MediaRef(hash: _hash, size: 100, mime: 'image/png', width: 128, height: 128, key: 'a2V5');
+    const another = MediaRef(hash: _thumb, size: 100, mime: 'image/png', key: 'a2V5');
+    // The same file with another key: it could not be shown in its place.
+    const forged = MediaRef(hash: _hash, size: 100, mime: 'image/png', key: 'Zm9yZ2Vk');
+    await react(_naoko, ':cheer:', picture: cheer);
+    await react(_me, ':cheer:', picture: cheer.at('test.local')); // Where it is changes nothing.
+    await react(_kumiko, ':cheer:', picture: another);
+    await react(_naoko, ':cheer:'); // Just the name: text.
+    await react(_kumiko, ':cheer:', picture: forged);
+    expect((await message(original.id)).reactions, {
+      const Reaction.custom('cheer', cheer): [_naoko, _me],
+      const Reaction.custom('cheer', another): [_kumiko],
+      const Reaction(':cheer:'): [_naoko],
+      const Reaction.custom('cheer', forged): [_kumiko],
+    });
+
+    // Taking one back takes back only that picture.
+    await react(_naoko, ':cheer:', picture: cheer, remove: true);
+    await react(_kumiko, ':cheer:', remove: true);
+    final reactions = (await message(original.id)).reactions;
+    expect(reactions, {
+      const Reaction.custom('cheer', cheer): [_me],
+      const Reaction.custom('cheer', another): [_kumiko],
+      const Reaction(':cheer:'): [_naoko],
+      const Reaction.custom('cheer', forged): [_kumiko],
+    });
+    expect(
+      [for (final r in reactions.keys) (r.name, r.picture?.hash)],
+      [('cheer', _hash), ('cheer', _thumb), (null, null), ('cheer', _hash)],
+    );
   });
 
   test('pending reactions and edits show at once; failed ones do not', () async {
@@ -207,7 +253,7 @@ void main() {
     var shown = await message(mine.id);
     expect(shown.envelope.text, 'hello');
     expect(shown.reactions, {
-      '👍': [_me],
+      const Reaction('👍'): [_me],
     });
 
     await db.setState(edit.id, DeliveryState.failed);

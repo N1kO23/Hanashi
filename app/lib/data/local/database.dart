@@ -305,12 +305,17 @@ class ReactionNotice {
 
   final int seq;
   final String from;
+
+  /// What they reacted with: an emoji, or a custom emoji's `:name:`.
   final String emoji;
   final DateTime time;
 
   /// The message reacted to.
   final Envelope target;
 }
+
+/// That [user] reacted to [target] with [reaction].
+typedef _Reacted = ({String target, String user, Reaction reaction});
 
 /// A message waiting in the outbox.
 class PendingMessage {
@@ -1099,14 +1104,14 @@ class AppDatabase extends _$AppDatabase {
     (m) => OrderingTerm.asc(m.ts),
   ];
 
-  /// The reactions in [hidden] (in order) that stand: per message, each
-  /// emoji and who reacted with it, in the order they came. [addedBy] names
-  /// the message that added each one (`'<target>|<user>|<emoji>'`).
-  static ({Map<String, Map<String, Set<String>>> byTarget, Map<String, String> addedBy}) _reactions(
+  /// The reactions in [hidden] (in order) that stand: per message, what
+  /// people reacted with and who, in the order they came. [addedBy] names
+  /// the message that added each one.
+  static ({Map<String, Map<Reaction, Set<String>>> byTarget, Map<_Reacted, String> addedBy}) _reactions(
     Iterable<Message> hidden,
   ) {
-    final byTarget = <String, Map<String, Set<String>>>{};
-    final addedBy = <String, String>{};
+    final byTarget = <String, Map<Reaction, Set<String>>>{};
+    final addedBy = <_Reacted, String>{};
     for (final row in hidden) {
       if (row.kind != Envelope.reactionType || row.state == DeliveryState.failed) {
         continue;
@@ -1114,16 +1119,17 @@ class AppDatabase extends _$AppDatabase {
       final e = _envelope(row);
       final target = e.target;
       if (target == null) continue;
-      final byEmoji = byTarget.putIfAbsent(target, () => {});
-      final emoji = e.emoji;
-      if (emoji == null) continue;
+      final byReaction = byTarget.putIfAbsent(target, () => {});
+      final reaction = Reaction.of(e);
+      if (reaction == null) continue;
+      final reacted = (target: target, user: e.from, reaction: reaction);
       if (e.removesReaction) {
-        byEmoji[emoji]?.remove(e.from);
-        addedBy.remove('$target|${e.from}|$emoji');
-      } else if (byEmoji.putIfAbsent(emoji, () => {}).add(e.from)) {
-        addedBy['$target|${e.from}|$emoji'] = row.id;
+        byReaction[reaction]?.remove(e.from);
+        addedBy.remove(reacted);
+      } else if (byReaction.putIfAbsent(reaction, () => {}).add(e.from)) {
+        addedBy[reacted] = row.id;
       }
-      byEmoji.removeWhere((_, users) => users.isEmpty);
+      byReaction.removeWhere((_, users) => users.isEmpty);
     }
     return (byTarget: byTarget, addedBy: addedBy);
   }
@@ -1152,8 +1158,8 @@ class AppDatabase extends _$AppDatabase {
       final (envelope, edited) = current[row.id]!;
       final quoted = envelope.replyTo;
       final original = quoted == null ? null : current[quoted.id]?.$1;
-      final emoji = envelope.type == Envelope.deletedType
-          ? const <String, List<String>>{}
+      final reactedWith = envelope.type == Envelope.deletedType
+          ? const <Reaction, List<String>>{}
           : {
               for (final MapEntry(:key, :value) in (reactions[row.id] ?? const {}).entries) key: [...value],
             };
@@ -1163,7 +1169,7 @@ class AppDatabase extends _$AppDatabase {
           seq: row.seq,
           state: row.state,
           edited: edited,
-          reactions: emoji,
+          reactions: reactedWith,
           replyTo: original == null
               ? quoted
               : ReplyRef(id: original.id, from: original.from, text: quotePreview(original)),
@@ -1584,9 +1590,10 @@ class AppDatabase extends _$AppDatabase {
     for (final row in rows) {
       final reaction = row.readTable(messages);
       final reacted = reactedTo[reaction.target]!;
-      final emoji = _envelope(reaction).emoji;
+      final reactedWith = Reaction.of(_envelope(reaction));
       // Taken back since.
-      if (emoji == null || standing['${reaction.target}|${reaction.sender}|$emoji'] != reaction.id) {
+      if (reactedWith == null ||
+          standing[(target: reaction.target!, user: reaction.sender, reaction: reactedWith)] != reaction.id) {
         continue;
       }
       if (reacted.type == Envelope.deletedType) continue;
@@ -1596,7 +1603,7 @@ class AppDatabase extends _$AppDatabase {
             ReactionNotice(
               seq: reaction.seq!,
               from: reaction.sender,
-              emoji: emoji,
+              emoji: reactedWith.emoji,
               time: DateTime.fromMillisecondsSinceEpoch(reaction.ts),
               target: reacted,
             ),

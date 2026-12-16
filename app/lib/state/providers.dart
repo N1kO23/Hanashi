@@ -871,18 +871,19 @@ final openLinkProvider = Provider<Future<bool> Function(Uri url)>(
       (url) => launchUrl(url, mode: LaunchMode.externalApplication),
 );
 
-/// The emoji the user reacted with lately, most recent first, as this device
-/// remembers them. The quick reactions show them before the defaults.
-final recentReactionsProvider = NotifierProvider<RecentReactions, List<String>>(RecentReactions.new);
+/// What the user reacted with lately, most recent first, as this device
+/// remembers it: emoji, and custom emojis with their pictures. The quick
+/// reactions show them before the defaults.
+final recentReactionsProvider = NotifierProvider<RecentReactions, List<Reaction>>(RecentReactions.new);
 
-class RecentReactions extends Notifier<List<String>> {
+class RecentReactions extends Notifier<List<Reaction>> {
   static const _key = 'reactions.recent';
 
   /// As many as the quick reactions show.
   static const keep = 6;
 
   @override
-  List<String> build() {
+  List<Reaction> build() {
     unawaited(_load());
     return const [];
   }
@@ -891,21 +892,21 @@ class RecentReactions extends Notifier<List<String>> {
     try {
       final saved = await ref.read(databaseProvider).getValue(_key);
       if (saved == null || state.isNotEmpty) return;
-      state = [for (final emoji in jsonDecode(saved) as List) ?(emoji is String ? emoji : null)];
+      state = [for (final reaction in jsonDecode(saved) as List) ?Reaction.fromJson(reaction)];
     } on Object {
       // Nothing remembered (or no database, as in widget tests).
     }
   }
 
-  /// [emoji] was just used: it comes first.
-  void use(String emoji) {
-    state = [emoji, ...state.where((e) => e != emoji)].take(keep).toList();
+  /// [reaction] was just used: it comes first.
+  void use(Reaction reaction) {
+    state = [reaction, ...state.where((r) => r != reaction)].take(keep).toList();
     unawaited(_save(state));
   }
 
-  Future<void> _save(List<String> recent) async {
+  Future<void> _save(List<Reaction> recent) async {
     try {
-      await ref.read(databaseProvider).setValue(_key, jsonEncode(recent));
+      await ref.read(databaseProvider).setValue(_key, jsonEncode([for (final reaction in recent) reaction.toJson()]));
     } on Object {
       // Remembered until the app restarts.
     }

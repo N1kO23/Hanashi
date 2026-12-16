@@ -9,6 +9,7 @@ import 'package:hanashi/data/mock_chat_repository.dart';
 import 'package:hanashi/data/models.dart';
 import 'package:hanashi/state/providers.dart';
 import 'package:hanashi/ui/chat/message_bubble.dart';
+import 'package:hanashi/ui/emojis/custom_emoji_image.dart';
 import 'package:hanashi/ui/emojis/custom_emoji_picker.dart';
 import 'package:hanashi/ui/emojis/emoji_suggestions.dart';
 import 'package:hanashi/ui/theme/hanashi_theme.dart';
@@ -209,6 +210,54 @@ void main() {
     expect(find.byKey(const Key('keep-emoji')), findsNothing);
   });
 
+  testWidgets('a custom reaction shows its picture; tapped, it adds that same one; held, it shows who chose it', (
+    tester,
+  ) async {
+    final repo = testRepository();
+    addTearDown(repo.dispose);
+    final tapped = <(Reaction, bool)>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [chatRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          theme: buildHanashiTheme(),
+          home: Scaffold(
+            body: MessageBubble(
+              message: ChatMessage(
+                envelope: Envelope.text(conv: 'c', from: 'kumiko@localhost', text: 'Practice at 5!', now: testNow),
+                reactions: {
+                  Reaction.custom('cat', _picture(1)): ['kumiko@localhost'],
+                  const Reaction('👍'): ['sota@localhost'],
+                },
+              ),
+              isMine: false,
+              senderName: 'Kumiko',
+              me: 'sota@localhost',
+              nameOf: (user) => user == 'kumiko@localhost' ? 'Kumiko' : user,
+              onReact: (reaction, remove) => tapped.add((reaction, remove)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final chip = find.byKey(const ValueKey('reaction-:cat:'));
+    expect(find.descendant(of: chip, matching: find.byType(CustomEmojiImage)), findsOneWidget);
+
+    // Someone else's is added, with its picture; the user's own taken back.
+    await tester.tap(chip);
+    await tester.tap(find.byKey(const ValueKey('reaction-👍')));
+    await tester.pump();
+    expect(tapped, [(Reaction.custom('cat', _picture(1)), false), (const Reaction('👍'), true)]);
+
+    await tester.longPress(chip);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('custom-emoji-info')), findsOneWidget);
+    expect(find.text('Reacted: Kumiko'), findsOneWidget);
+    expect(find.byKey(const Key('keep-emoji')), findsOneWidget);
+    expect(tapped, hasLength(2));
+  });
+
   testWidgets('typing :name suggests emojis; Enter or Tab writes one, Escape closes them; the message carries it', (
     tester,
   ) async {
@@ -279,7 +328,7 @@ void main() {
             body: CustomEmojiPicker(
               height: 600,
               conversationId: 'club',
-              onEmoji: written.add,
+              onEmoji: (name, _) => written.add(name),
               pickImage: () async => picked,
             ),
           ),
@@ -396,5 +445,44 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('expression-tab-custom')));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/phone_custom_emojis.png'));
+  });
+
+  testWidgets('phone: reactions with custom emojis, and the tab of them to react with', (tester) async {
+    final repo = _WithPictures();
+    addTearDown(repo.dispose);
+    await repo.changeEmojis((_) => {'akemi_wave': _picture(1), 'kumiko_smile': _picture(2), 'hiroko_ok': _picture(3)});
+    await repo.changeEmojis((_) => {'club_cheer': _picture(4)}, conversationId: 'club');
+    SharedPreferences.setMockInitialValues({});
+    await setSurfaceSize(tester, const Size(400, 860));
+    await tester.pumpWidget(testApp(repo));
+    await tester.pumpAndSettle();
+    // Decoded first (real I/O), so that they show as soon as they are built.
+    await tester.runAsync(() async {
+      final context = tester.element(find.byType(Scaffold).first);
+      for (final hash in _WithPictures.files.keys) {
+        final bytes = await repo.mediaBytes(MediaRef(hash: hash, size: 0, mime: 'image/png'));
+        await precacheImage(MemoryImage(bytes!), context);
+      }
+    });
+    await tester.tap(find.text('Club Room'));
+    await tester.pumpAndSettle();
+    // Next to the 👍 and ❤️ it has.
+    final snacks = find.text('Yes! I will bring snacks.');
+    Future<void> openPicker() async {
+      await tester.longPress(snacks);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('react-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('expression-tab-custom')));
+      await tester.pumpAndSettle();
+    }
+
+    for (final emoji in ['group-emoji-club_cheer', 'my-emoji-akemi_wave']) {
+      await openPicker();
+      await tester.tap(find.byKey(ValueKey(emoji)));
+      await tester.pumpAndSettle();
+    }
+    await openPicker();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/phone_custom_reactions.png'));
   });
 }

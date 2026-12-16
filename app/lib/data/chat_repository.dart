@@ -178,9 +178,9 @@ abstract interface class ChatRepository {
   /// for good once the group is gone.
   Stream<CallKey?> watchCallKeys(String conversationId, String callId);
 
-  /// Adds [emoji] to the user's reactions to a message (there can be
+  /// Adds [reaction] to the user's reactions to a message (there can be
   /// several), or with [remove] takes it back.
-  Future<void> react(String messageId, String emoji, {bool remove = false});
+  Future<void> react(String messageId, Reaction reaction, {bool remove = false});
 
   /// Changes the text of one of the user's own messages, for everyone.
   Future<void> editMessage(String messageId, String text);

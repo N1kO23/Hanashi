@@ -2084,8 +2084,18 @@ void main() {
     final reply = (await kumiko.waitForMessages(conv, (l) => l.length == 2)).last;
     expect((reply.envelope.text, reply.replyTo!.id, reply.replyTo!.text), ('Yes!', question.id, 'See you at 5?'));
 
-    await kumiko.repo.react(reply.id, '👍');
-    await desktop.repo.react(question.id, '❤️');
+    // A custom emoji goes with its picture.
+    const cheer = MediaRef(
+      hash: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+      size: 100,
+      mime: 'image/png',
+      width: 128,
+      height: 128,
+      key: 'a2V5',
+    );
+    await kumiko.repo.react(reply.id, const Reaction('👍'));
+    await kumiko.repo.react(reply.id, const Reaction.custom('cheer', cheer));
+    await desktop.repo.react(question.id, const Reaction('❤️'));
     await kumiko.repo.editMessage(question.id, 'See you at 6?');
     // Only the sender can change a message.
     await phone.repo.editMessage(question.id, 'mine now');
@@ -2093,15 +2103,17 @@ void main() {
     for (final device in [phone, desktop, kumiko]) {
       final messages = await device.waitForMessages(
         conv,
-        (l) => l.length == 2 && l.first.edited && l.first.reactions.isNotEmpty && l.last.reactions.isNotEmpty,
+        (l) => l.length == 2 && l.first.edited && l.first.reactions.isNotEmpty && l.last.reactions.length == 2,
       );
       expect(_texts(messages), ['See you at 6?', 'Yes!']);
       expect(messages.first.reactions, {
-        '❤️': [phone.me],
+        const Reaction('❤️'): [phone.me],
       });
       expect(messages.last.reactions, {
-        '👍': [kumiko.me],
+        const Reaction('👍'): [kumiko.me],
+        const Reaction.custom('cheer', cheer): [kumiko.me],
       });
+      expect(messages.last.reactions.keys.last.picture!.toJson(), cheer.toJson());
       // The quote follows the edit.
       expect(messages.last.replyTo!.text, 'See you at 6?');
     }

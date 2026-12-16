@@ -6,6 +6,14 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
+### Added
+
+- React with custom emojis: your own, and the group's, from a new tab in the
+  reaction picker. Everyone sees the picture you chose, and tapping someone's
+  custom reaction adds the same one, even if you don't have it; a long press
+  shows it larger, with who reacted, and adds it to your emojis. Apps from
+  1.1.2 and before show its name (`:name:`). Servers need no update.
+
 ## [1.1.2] - 2026-12-14
 
 ### Security

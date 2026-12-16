@@ -80,6 +80,64 @@ enum DeliveryState {
   failed,
 }
 
+/// What someone reacted with: an emoji, or a custom emoji (`:name:`) with
+/// its picture. Two custom emojis are the same only with the same picture:
+/// the same file, and the same key (one with another key cannot be shown in
+/// its place).
+class Reaction {
+  /// An emoji.
+  const Reaction(this.emoji) : picture = null;
+
+  /// A custom emoji: [name], with its [picture].
+  const Reaction.custom(String name, MediaRef this.picture) : emoji = ':$name:';
+
+  const Reaction._(this.emoji, this.picture);
+
+  /// That of a reaction message: a custom emoji when its picture came with it.
+  static Reaction? of(Envelope reaction) => switch (reaction.emoji) {
+    final emoji? => Reaction._(emoji, reaction.reactionPicture),
+    null => null,
+  };
+
+  /// One [toJson] made; null if [json] is not one.
+  static Reaction? fromJson(Object? json) {
+    if (json is String) return json.isEmpty ? null : Reaction(json);
+    if (json case {'emoji': final String emoji, 'picture': final Object picture}) {
+      if (CustomEmoji.nameOf(emoji) case final name?) {
+        if (CustomEmoji.parse({name: picture})[name] case final parsed?) return Reaction.custom(name, parsed);
+      }
+    }
+    return null;
+  }
+
+  final String emoji;
+
+  /// A custom emoji's picture; null for an emoji.
+  final MediaRef? picture;
+
+  /// A custom emoji's name; null for an emoji.
+  String? get name => picture == null ? null : CustomEmoji.nameOf(emoji);
+
+  /// An emoji as itself, a custom emoji with its picture.
+  Object toJson() => switch (picture) {
+    final picture? => {'emoji': emoji, 'picture': picture.toJson()},
+    null => emoji,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Reaction &&
+      other.emoji == emoji &&
+      other.picture?.hash == picture?.hash &&
+      other.picture?.key == picture?.key;
+
+  @override
+  int get hashCode => Object.hash(emoji, picture?.hash, picture?.key);
+
+  @override
+  String toString() => picture == null ? emoji : '$emoji (${picture!.hash})';
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.envelope,
@@ -101,8 +159,8 @@ class ChatMessage {
   /// The sender changed the text after sending.
   final bool edited;
 
-  /// Emoji -> who reacted with it, in the order the reactions came.
-  final Map<String, List<String>> reactions;
+  /// What people reacted with -> who, in the order the reactions came.
+  final Map<Reaction, List<String>> reactions;
 
   /// The message this one replies to, with its current text (or the quote
   /// the sender included, where the original is not available).
@@ -113,7 +171,7 @@ class ChatMessage {
   DateTime get sentAt => envelope.sentAt;
   bool get isDeleted => envelope.type == Envelope.deletedType;
 
-  ChatMessage copyWith({int? seq, DeliveryState? state, Map<String, List<String>>? reactions}) => ChatMessage(
+  ChatMessage copyWith({int? seq, DeliveryState? state, Map<Reaction, List<String>>? reactions}) => ChatMessage(
     envelope: envelope,
     seq: seq ?? this.seq,
     state: state ?? this.state,

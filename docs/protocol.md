@@ -526,7 +526,7 @@ key.
 | `gif`                    | `{"media": MediaRef}` or `{"remote": RemoteMedia}`, with `"replyTo"?`           |
 | `sticker`                | `{"media": MediaRef, "from"?}` or `{"pack", "id"}`, with `"replyTo"?`           |
 | `call`                   | `{"call": callId}`: a voice call's place in the chat (see [Calls](#calls))      |
-| `reaction`               | `{"target": messageId, "emoji": "👍", "remove"?: true}`                         |
+| `reaction`               | `{"target": messageId, "emoji": "👍", "emojis"?, "remove"?: true}`              |
 | `edit`                   | `{"target": messageId, "text": "...", "emojis"?}`                               |
 | `delete`                 | `{"target": messageId}`                                                         |
 | `history`                | `{"user": userId, "keys": MediaRef}` (see [Sharing history](#sharing-history))  |
@@ -557,7 +557,11 @@ server.
 
 - **Reactions:** each adds an emoji to the sender's reactions to a message;
   a person can have several, but each emoji once. With `"remove": true` it
-  takes that emoji back.
+  takes that emoji back. A custom emoji is `":name:"`, with its picture in
+  `"emojis"` as text has them (see [Custom emojis](#custom-emojis)); without
+  its picture, a `:name:` is text. Two are the same only with the same
+  picture (`hash` and `key`), so a removal carries it too. Apps from before
+  custom reactions (1.1.2 and earlier) show the name.
 - **Edits:** new text for one of the sender's own messages, with the custom
   emojis it uses, which replace the message's. Edits by anyone else are
   ignored; the latest edit counts.
@@ -724,6 +728,8 @@ to everyone, whatever becomes of the set its emojis came from.
   a group, the group's of a name before the user's own. An edit keeps the
   pictures of the emojis its message has.
 - At most 100 in a set.
+- **Reactions** can be custom emojis too, each with the picture chosen, from
+  whichever set (see [Content](#content-what-members-see)).
 
 A group's members see a line when its emojis change: one added, removed,
 renamed or given a new picture, with its name and picture, or that several

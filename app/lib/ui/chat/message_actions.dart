@@ -1,4 +1,3 @@
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +5,8 @@ import 'package:hanashi_protocol/hanashi_protocol.dart';
 
 import '../../data/models.dart';
 import '../../state/providers.dart';
+import '../emojis/custom_emoji_image.dart';
+import '../emojis/custom_emoji_picker.dart';
 import '../media/save_media.dart';
 import '../stickers/sticker_picker.dart';
 import '../theme/hanashi_theme.dart';
@@ -18,20 +19,23 @@ import 'gif_picker.dart';
 const defaultReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 /// The quick reactions: the user's recent ones, then the defaults.
-List<String> quickReactions(List<String> recent) =>
-    [...recent, ...defaultReactions.where((e) => !recent.contains(e))].take(defaultReactions.length).toList();
+List<Reaction> quickReactions(List<Reaction> recent) => [
+  ...recent,
+  for (final emoji in defaultReactions)
+    if (!recent.contains(Reaction(emoji))) Reaction(emoji),
+].take(defaultReactions.length).toList();
 
-/// Adds the user's [emoji] to [message], or with [remove] takes it back. An
-/// added one becomes the first quick reaction.
-Future<void> reactTo(WidgetRef ref, ChatMessage message, String emoji, {bool remove = false}) async {
-  if (!remove) ref.read(recentReactionsProvider.notifier).use(emoji);
-  await ref.read(chatRepositoryProvider).react(message.id, emoji, remove: remove);
+/// Adds the user's [reaction] to [message], or with [remove] takes it back.
+/// An added one becomes the first quick reaction.
+Future<void> reactTo(WidgetRef ref, ChatMessage message, Reaction reaction, {bool remove = false}) async {
+  if (!remove) ref.read(recentReactionsProvider.notifier).use(reaction);
+  await ref.read(chatRepositoryProvider).react(message.id, reaction, remove: remove);
 }
 
-/// The emoji [me] reacted to [message] with.
-Set<String> myReactions(ChatMessage message, String me) => {
-  for (final MapEntry(key: emoji, value: users) in message.reactions.entries)
-    if (users.contains(me)) emoji,
+/// What [me] reacted to [message] with.
+Set<Reaction> myReactions(ChatMessage message, String me) => {
+  for (final MapEntry(key: reaction, value: users) in message.reactions.entries)
+    if (users.contains(me)) reaction,
 };
 
 enum _Action {
@@ -54,9 +58,9 @@ enum _Action {
 
 /// One choice from the actions: a reaction, "more emoji", or an action.
 class _Choice {
-  const _Choice({this.emoji, this.more = false, this.action});
+  const _Choice({this.reaction, this.more = false, this.action});
 
-  final String? emoji;
+  final Reaction? reaction;
   final bool more;
   final _Action? action;
 }
@@ -116,7 +120,7 @@ Future<void> showMessageActions(
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: _ReactionBar(emojis: quick, current: current, onChoice: (c) => Navigator.pop(context, c)),
+              child: _ReactionBar(reactions: quick, current: current, onChoice: (c) => Navigator.pop(context, c)),
             ),
             if (actions.isNotEmpty) const Divider(height: 1),
             for (final a in actions)
@@ -139,7 +143,7 @@ Future<void> showMessageActions(
       // Wide enough for the reactions (menus are narrower by default).
       constraints: const BoxConstraints(minWidth: 200, maxWidth: 360),
       items: [
-        _ReactionEntry(emojis: quick, current: current),
+        _ReactionEntry(reactions: quick, current: current),
         if (actions.isNotEmpty) const PopupMenuDivider(),
         for (final a in actions)
           PopupMenuItem(
@@ -153,12 +157,12 @@ Future<void> showMessageActions(
   if (choice == null || !context.mounted) return;
   final repository = ref.read(chatRepositoryProvider);
   switch (choice) {
-    case _Choice(:final emoji?):
+    case _Choice(:final reaction?):
       // One of the user's own again takes it back.
-      await reactTo(ref, message, emoji, remove: current.contains(emoji));
+      await reactTo(ref, message, reaction, remove: current.contains(reaction));
     case _Choice(more: true):
-      final emoji = await pickEmoji(context);
-      if (emoji != null) await reactTo(ref, message, emoji, remove: current.contains(emoji));
+      final reaction = await pickReaction(context, conversationId: message.envelope.conv);
+      if (reaction != null) await reactTo(ref, message, reaction, remove: current.contains(reaction));
     case _Choice(action: _Action.reply):
       onReply(message);
     case _Choice(action: _Action.download):
@@ -202,15 +206,19 @@ Future<bool> _confirmDelete(BuildContext context) async =>
     ) ??
     false;
 
-/// Any emoji, from the full picker; null if the user closes it.
-Future<String?> pickEmoji(BuildContext context) {
-  Widget picker(BuildContext context) => EmojiPicker(
-    key: const Key('emoji-picker'),
-    onEmojiSelected: (_, emoji) => Navigator.pop(context, emoji.emoji),
-    config: emojiPickerConfig(context.palette, height: 340),
+/// Anything to react with, from all emoji and the custom emojis (those of
+/// the group [conversationId] is, and the user's own); null if the user
+/// closes the picker.
+Future<Reaction?> pickReaction(BuildContext context, {String? conversationId}) {
+  Widget picker(BuildContext context) => ExpressionPanel(
+    target: ExpressionTarget(
+      conversationId: conversationId,
+      onReaction: (reaction) => Navigator.pop(context, reaction),
+    ),
+    tabs: [emojiTab, customEmojiTab],
   );
   if (MediaQuery.sizeOf(context).width >= 600) {
-    return showDialog<String>(
+    return showDialog<Reaction>(
       context: context,
       builder: (context) => Dialog(
         clipBehavior: Clip.antiAlias,
@@ -218,7 +226,7 @@ Future<String?> pickEmoji(BuildContext context) {
       ),
     );
   }
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<Reaction>(
     context: context,
     useRootNavigator: true,
     builder: (context) => SafeArea(child: picker(context)),
@@ -227,12 +235,12 @@ Future<String?> pickEmoji(BuildContext context) {
 
 /// The quick reactions and a button for any other emoji.
 class _ReactionBar extends StatelessWidget {
-  const _ReactionBar({required this.emojis, required this.current, required this.onChoice});
+  const _ReactionBar({required this.reactions, required this.current, required this.onChoice});
 
-  final List<String> emojis;
+  final List<Reaction> reactions;
 
   /// The user's reactions, highlighted.
-  final Set<String> current;
+  final Set<Reaction> current;
   final ValueChanged<_Choice> onChoice;
 
   @override
@@ -240,22 +248,31 @@ class _ReactionBar extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final emoji in emojis)
+        for (final reaction in reactions)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: InkWell(
-              key: ValueKey('react-$emoji'),
+              key: ValueKey('react-${reaction.emoji}'),
               customBorder: const CircleBorder(),
-              onTap: () => onChoice(_Choice(emoji: emoji)),
+              onTap: () => onChoice(_Choice(reaction: reaction)),
               child: Container(
                 width: 42,
                 height: 42,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: current.contains(emoji) ? context.palette.replyPanel : null,
+                  color: current.contains(reaction) ? context.palette.replyPanel : null,
                 ),
-                child: Text(emoji, style: const TextStyle(fontSize: 24, fontFamilyFallback: emojiOnlyFallback)),
+                child: switch (reaction) {
+                  Reaction(:final name?, :final picture?) => Tooltip(
+                    message: ':$name:',
+                    child: CustomEmojiImage(name: name, picture: picture, size: 28),
+                  ),
+                  _ => Text(
+                    reaction.emoji,
+                    style: const TextStyle(fontSize: 24, fontFamilyFallback: emojiOnlyFallback),
+                  ),
+                },
               ),
             ),
           ),
@@ -272,10 +289,10 @@ class _ReactionBar extends StatelessWidget {
 
 /// [_ReactionBar] as the first row of a popup menu.
 class _ReactionEntry extends PopupMenuEntry<_Choice> {
-  const _ReactionEntry({required this.emojis, required this.current});
+  const _ReactionEntry({required this.reactions, required this.current});
 
-  final List<String> emojis;
-  final Set<String> current;
+  final List<Reaction> reactions;
+  final Set<Reaction> current;
 
   @override
   double get height => 52;
@@ -291,6 +308,10 @@ class _ReactionEntryState extends State<_ReactionEntry> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    child: _ReactionBar(emojis: widget.emojis, current: widget.current, onChoice: (c) => Navigator.pop(context, c)),
+    child: _ReactionBar(
+      reactions: widget.reactions,
+      current: widget.current,
+      onChoice: (c) => Navigator.pop(context, c),
+    ),
   );
 }

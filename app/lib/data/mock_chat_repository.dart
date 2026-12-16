@@ -506,15 +506,15 @@ class MockChatRepository implements ChatRepository {
   }) async {}
 
   @override
-  Future<void> react(String messageId, String emoji, {bool remove = false}) async {
+  Future<void> react(String messageId, Reaction reaction, {bool remove = false}) async {
     _update(messageId, (m) {
       final reactions = {
         for (final MapEntry(:key, :value) in m.reactions.entries) key: [...value],
       };
-      final users = reactions.putIfAbsent(emoji, () => []);
+      final users = reactions.putIfAbsent(reaction, () => []);
       if (remove) {
         users.remove(me);
-        if (users.isEmpty) reactions.remove(emoji);
+        if (users.isEmpty) reactions.remove(reaction);
       } else if (!users.contains(me)) {
         users.add(me);
       }
@@ -829,8 +829,11 @@ class MockChatRepository implements ChatRepository {
       return envelope.id;
     }
 
-    void react(String id, Map<String, List<String>> reactions) =>
-        _replace(_find(id)!.envelope.conv, id, (m) => m.copyWith(reactions: reactions));
+    void react(String id, Map<String, List<String>> reactions) => _replace(
+      _find(id)!.envelope.conv,
+      id,
+      (m) => m.copyWith(reactions: {for (final MapEntry(:key, :value) in reactions.entries) Reaction(key): value}),
+    );
     void media(String conv, String from, MessageType type, MediaRef ref, {String? caption}) => _addIncoming(
       Envelope.media(
         conv: conv,

@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/packs/sticker_pack.dart';
 import '../../state/providers.dart';
 import '../calls/call_widgets.dart';
+import '../emojis/custom_emoji_image.dart';
 import '../emojis/custom_emoji_picker.dart';
 import '../media/gif_view.dart';
 import '../media/media_viewer.dart';
@@ -68,9 +69,9 @@ class MessageBubble extends StatelessWidget {
   /// Long press (null position) or right click: reactions and actions.
   final void Function(Offset? position)? onActions;
 
-  /// Tapping a reaction: adds [emoji] to the user's reactions, or takes it
-  /// back ([remove]).
-  final void Function(String emoji, bool remove)? onReact;
+  /// Tapping a reaction: adds it to the user's reactions, or takes it back
+  /// ([remove]).
+  final void Function(Reaction reaction, bool remove)? onReact;
 
   /// Tapping the quote of a reply.
   final void Function(String messageId)? onQuoteTap;
@@ -986,57 +987,76 @@ class _Quote extends StatelessWidget {
   }
 }
 
-/// Reactions under a message: each emoji with how many chose it. The user's
-/// own are highlighted; tapping one adds it to the user's reactions, or takes
-/// it back if it is theirs.
-class _Reactions extends StatelessWidget {
+/// Reactions under a message: each emoji (or custom emoji) with how many
+/// chose it, and who on a hover or long press. The user's own are
+/// highlighted; tapping one adds it to the user's reactions, or takes it
+/// back if it is theirs. A long press or right click on a custom emoji
+/// shows it larger, and who chose it, with a way to keep it.
+class _Reactions extends ConsumerWidget {
   const _Reactions({required this.message, required this.me, required this.nameOf, this.onReact});
 
   final ChatMessage message;
   final String me;
   final String Function(String userId) nameOf;
-  final void Function(String emoji, bool remove)? onReact;
+  final void Function(Reaction reaction, bool remove)? onReact;
 
   @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: [
-        for (final MapEntry(key: emoji, value: users) in message.reactions.entries)
-          Tooltip(
-            message: [for (final user in users) user == me ? 'You' : nameOf(user)].join(', '),
-            child: InkWell(
-              key: ValueKey('reaction-$emoji'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: onReact == null ? null : () => onReact!(emoji, users.contains(me)),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: users.contains(me) ? context.palette.replyPanel : context.palette.listBackground,
-                  border: Border.all(
-                    color: users.contains(me) ? context.palette.replyAccent : context.palette.fieldBorder,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text.rich(
+  Widget build(BuildContext context, WidgetRef ref) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
+    children: [
+      for (final MapEntry(key: reaction, value: users) in message.reactions.entries)
+        _chip(context, ref, reaction, users),
+    ],
+  );
+
+  Widget _chip(BuildContext context, WidgetRef ref, Reaction reaction, List<String> users) {
+    final onReact = this.onReact;
+    final mine = users.contains(me);
+    final who = [for (final user in users) user == me ? 'You' : nameOf(user)].join(', ');
+    final (name, picture) = (reaction.name, reaction.picture);
+    final show = name == null || picture == null
+        ? null
+        : () => showCustomEmoji(context, ref, name, picture, detail: 'Reacted: $who');
+    return Tooltip(
+      message: name == null ? who : ':$name:\n$who',
+      // A long press shows the custom emoji instead.
+      triggerMode: show == null ? null : TooltipTriggerMode.manual,
+      child: InkWell(
+        key: ValueKey('reaction-${reaction.emoji}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onReact == null ? null : () => onReact(reaction, mine),
+        onLongPress: show,
+        onSecondaryTap: show,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: mine ? context.palette.replyPanel : context.palette.listBackground,
+            border: Border.all(color: mine ? context.palette.replyAccent : context.palette.fieldBorder),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (name != null && picture != null)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: CustomEmojiImage(name: name, picture: picture, size: 18),
+                  )
+                else
                   TextSpan(
-                    children: [
-                      TextSpan(
-                        text: emoji,
-                        style: const TextStyle(fontSize: 15, fontFamilyFallback: emojiOnlyFallback),
-                      ),
-                      TextSpan(
-                        text: ' ${users.length}',
-                        style: TextStyle(fontSize: 12.5, color: context.palette.textSecondary),
-                      ),
-                    ],
+                    text: reaction.emoji,
+                    style: const TextStyle(fontSize: 15, fontFamilyFallback: emojiOnlyFallback),
                   ),
+                TextSpan(
+                  text: ' ${users.length}',
+                  style: TextStyle(fontSize: 12.5, color: context.palette.textSecondary),
                 ),
-              ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

@@ -394,7 +394,8 @@ class StickerSource {
 /// Custom emoji: pictures that text shows wherever it says `:name:`. A
 /// message carries those its text uses, as `"emojis": {name: MediaRef}`, so
 /// it shows the same to everyone, whatever becomes of the set they came from:
-/// the sender's own, or a group's ([GroupDocument.emojis]).
+/// the sender's own, or a group's ([GroupDocument.emojis]). A reaction can be
+/// one too (see [Envelope.reaction]).
 abstract final class CustomEmoji {
   /// A name: 2 to 32 of `a-z`, `0-9` and `_`.
   static final namePattern = RegExp(r'^[a-z0-9_]{2,32}$');
@@ -421,6 +422,14 @@ abstract final class CustomEmoji {
       at = match.end + 1;
       yield (start: match.start, end: at, name: name);
     }
+  }
+
+  /// The name [emoji] says, if it is just `:name:`, as a reaction with a
+  /// custom emoji is.
+  static String? nameOf(String emoji) {
+    if (emoji.length < 4 || !emoji.startsWith(':') || !emoji.endsWith(':')) return null;
+    final name = emoji.substring(1, emoji.length - 1);
+    return namePattern.hasMatch(name) ? name : null;
   }
 
   /// The well-formed ones of [json] (`{name: MediaRef}`): a name, and a
@@ -797,7 +806,9 @@ class Envelope {
 
   /// A reaction to a message: `{"target": id, "emoji": "👍"}` adds the
   /// sender's 👍, and with `"remove": true` takes it back. A user can react
-  /// with several emoji.
+  /// with several emoji. A custom emoji is `":name:"`, with its picture in
+  /// `"emojis"` as text has them ([reactionPicture]); apps that do not know
+  /// that show the name.
   static const reactionType = 'reaction';
 
   /// New text for one of the sender's own messages: `{"target", "text",
@@ -906,15 +917,25 @@ class Envelope {
       Envelope._new(conv, from, MessageType.call.name, {'call': call}, now);
 
   /// Adds [emoji] to the sender's reactions to [target], or with [remove]
-  /// takes it back.
+  /// takes it back. A custom emoji is `:name:`, with its [picture].
   factory Envelope.reaction({
     required String conv,
     required String from,
     required String target,
     required String emoji,
+    MediaRef? picture,
     bool remove = false,
     DateTime? now,
-  }) => Envelope._new(conv, from, reactionType, {'target': target, 'emoji': emoji, if (remove) 'remove': true}, now);
+  }) {
+    final name = picture == null ? null : CustomEmoji.nameOf(emoji);
+    if (picture != null && name == null) throw ArgumentError.value(emoji, 'emoji', 'A custom emoji is :name:');
+    return Envelope._new(conv, from, reactionType, {
+      'target': target,
+      'emoji': emoji,
+      if (name != null) 'emojis': {name: CustomEmoji.picture(picture!).toJson()},
+      if (remove) 'remove': true,
+    }, now);
+  }
 
   factory Envelope.edit({
     required String conv,
@@ -1064,6 +1085,13 @@ class Envelope {
 
   /// A reaction's emoji.
   String? get emoji => type == reactionType ? body['emoji'] as String? : null;
+
+  /// The picture of a reaction's custom emoji: its [emoji] is `:name:`, and
+  /// that name's picture came with it. Null for any other emoji.
+  MediaRef? get reactionPicture {
+    final name = CustomEmoji.nameOf(emoji ?? '');
+    return name == null ? null : emojis[name];
+  }
 
   /// This reaction takes [emoji] back.
   bool get removesReaction => type == reactionType && body['remove'] == true;

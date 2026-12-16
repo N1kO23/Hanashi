@@ -2607,12 +2607,19 @@ class ServerChatRepository implements ChatRepository {
   }
 
   @override
-  Future<void> react(String messageId, String emoji, {bool remove = false}) async {
+  Future<void> react(String messageId, Reaction reaction, {bool remove = false}) async {
     final target = await db.resolvedMessage(messageId);
     if (target == null || target.isDeleted) return;
     await send(
       PendingMessage(
-        Envelope.reaction(conv: target.envelope.conv, from: me, target: messageId, emoji: emoji, remove: remove),
+        Envelope.reaction(
+          conv: target.envelope.conv,
+          from: me,
+          target: messageId,
+          emoji: reaction.emoji,
+          picture: reaction.picture,
+          remove: remove,
+        ),
       ),
     );
   }
@@ -3197,7 +3204,7 @@ class SignedOutRepository implements ChatRepository {
   int? get maxUploadBytes => null;
 
   @override
-  Future<void> react(String messageId, String emoji, {bool remove = false}) async {}
+  Future<void> react(String messageId, Reaction reaction, {bool remove = false}) async {}
 
   @override
   Future<void> editMessage(String messageId, String text) async {}
