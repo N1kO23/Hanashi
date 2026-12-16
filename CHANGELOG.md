@@ -6,6 +6,8 @@ a release says so. Each release's notes on GitHub are its section here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
 ### Fixed
 
 - Some WebP pictures with see-through parts, as stickers and emojis often
@@ -162,7 +164,8 @@ carries over from versions before 0.9 (see
 - Servers say where their source code is (`HANASHI_SOURCE_URL`), as the AGPL
   asks of a server run for others.
 
-[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/N1kO23/Hanashi/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/N1kO23/Hanashi/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...v1.1.2
 [1.1.1]: https://github.com/N1kO23/Hanashi/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/N1kO23/Hanashi/compare/v1.0.5...v1.1.0
