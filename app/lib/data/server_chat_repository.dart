@@ -1829,6 +1829,25 @@ class ServerChatRepository implements ChatRepository {
     );
   }
 
+  @override
+  Future<void> forward(String messageId, String conversationId, {String? note}) async {
+    final original = await db.resolvedMessage(messageId);
+    // One not sent yet may not have its files uploaded.
+    if (original == null || original.seq == null || !original.envelope.canForward) return;
+    final now = clock();
+    await send(PendingMessage(Envelope.forward(conv: conversationId, from: me, original: original.envelope, now: now)));
+    if (note == null || note.trim().isEmpty) return;
+    // The outbox goes by time: a millisecond later, it goes after.
+    final text = Envelope.text(
+      conv: conversationId,
+      from: me,
+      text: note,
+      emojis: await _emojisIn(conversationId, note),
+      now: now.add(const Duration(milliseconds: 1)),
+    );
+    await send(PendingMessage(text));
+  }
+
   Integrations? _integrations;
 
   @override
@@ -3131,6 +3150,9 @@ class SignedOutRepository implements ChatRepository {
 
   @override
   Future<void> sendSticker(String conversationId, StickerRef sticker, {String? replyTo}) async {}
+
+  @override
+  Future<void> forward(String messageId, String conversationId, {String? note}) async {}
 
   @override
   Stream<List<GifRef>> watchSavedGifs() => Stream.value(const []);

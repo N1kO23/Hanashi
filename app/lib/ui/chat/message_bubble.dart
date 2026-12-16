@@ -533,12 +533,18 @@ class _Bubble extends ConsumerWidget {
     final emojis = envelope.emojis;
     void showEmoji(String name, MediaRef picture) => showCustomEmoji(context, ref, name, picture);
     final reply = message.replyTo;
-    Widget quote(bool onDark) => _Quote(
-      reply: reply!,
-      nameOf: nameOf,
-      onDark: onDark,
-      onTap: onQuoteTap == null ? null : () => onQuoteTap!(reply.id),
-    );
+    final forwarded = envelope.timesForwarded;
+    // Above what it says: that it was forwarded, and what it replies to.
+    List<Widget> header(bool onDark) => [
+      if (forwarded > 0) _Forwarded(times: forwarded, onDark: onDark),
+      if (reply != null)
+        _Quote(
+          reply: reply,
+          nameOf: nameOf,
+          onDark: onDark,
+          onTap: onQuoteTap == null ? null : () => onQuoteTap!(reply.id),
+        ),
+    ];
 
     if (media != null || gif != null) {
       return Container(
@@ -553,7 +559,7 @@ class _Bubble extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (reply != null) quote(false),
+            ...header(false),
             if (gif != null)
               _GifBody(envelope: envelope, gif: gif)
             else if (media != null)
@@ -603,7 +609,19 @@ class _Bubble extends ConsumerWidget {
     if (envelope.callId case final callId?) {
       return CallRecord(callId: callId, conversationId: envelope.conv, mine: isMine);
     }
-    // A sticker: by itself, without a bubble; a reply's quote above it.
+    // A sticker or a few emoji by themselves: the header above them.
+    Widget headed(Widget shown) {
+      final above = header(false);
+      return above.isEmpty
+          ? shown
+          : Column(
+              crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [...above, shown],
+            );
+    }
+
+    // A sticker: by itself, without a bubble.
     if (envelope.sticker case final sticker?) {
       final packs = ref.watch(stickerPacksProvider).value ?? const <StickerPack>[];
       final image = stickerImage(
@@ -627,13 +645,7 @@ class _Bubble extends ConsumerWidget {
               // Which pack it is from, and a way to add that.
               onTap: sticker.packSticker == null ? null : () => showStickerPackInfo(context, sticker),
             );
-      return reply == null
-          ? shown
-          : Column(
-              crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [quote(false), shown],
-            );
+      return headed(shown);
     }
     final content = envelope.messageType == MessageType.text ? caption ?? '' : envelope.preview;
     // A few emoji by themselves: large, without a bubble.
@@ -648,13 +660,7 @@ class _Bubble extends ConsumerWidget {
         onEmoji: showEmoji,
         style: TextStyle(fontSize: _bigEmojiSizes[emoji - 1], height: 1.2, color: context.palette.textPrimary),
       );
-      return reply == null
-          ? big
-          : Column(
-              crossAxisAlignment: isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [quote(false), big],
-            );
+      return headed(big);
     }
     final text = EmojiText(
       content,
@@ -665,18 +671,19 @@ class _Bubble extends ConsumerWidget {
       onEmoji: showEmoji,
     );
     final link = envelope.link;
+    final above = header(true);
     return CustomPaint(
       painter: showTail ? _TailPainter.of(color: color, onLeft: !isMine) : null,
       child: Container(
         decoration: BoxDecoration(color: color, borderRadius: _radius),
         padding: look.bubblePadding,
-        child: reply == null && link == null
+        child: above.isEmpty && link == null
             ? text
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (reply != null) quote(true),
+                  ...above,
                   text,
                   if (link != null) _LinkCard(link: link),
                 ],
@@ -922,6 +929,39 @@ class _LinkText extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// Says a message was forwarded, and from [Envelope.forwardedManyTimes]
+/// forwards on that it was many times; never who wrote it first.
+class _Forwarded extends StatelessWidget {
+  const _Forwarded({required this.times, required this.onDark});
+
+  final int times;
+
+  /// Inside a coloured text bubble (rather than on a media card or the chat).
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = onDark ? context.palette.onBubble.withValues(alpha: 0.8) : context.palette.textSecondary;
+    return Padding(
+      key: const Key('forwarded'),
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shortcut, size: 14, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              times >= Envelope.forwardedManyTimes ? 'Forwarded many times' : 'Forwarded',
+              style: TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The message a reply answers: who wrote it and how it starts. Tapping it

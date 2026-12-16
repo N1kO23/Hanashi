@@ -532,6 +532,9 @@ key.
 | `history`                | `{"user": userId, "keys": MediaRef}` (see [Sharing history](#sharing-history))  |
 | `member`                 | `{"change": "created"\|"added"\|"left", "user"?: userId}` (below)               |
 
+A `text`, `image`, `video`, `file`, `gif` or `sticker` message that was
+forwarded also has `"forwarded": n` (see [Forwarding](#forwarding)).
+
 Unknown types must be kept and shown as unsupported, not dropped. Types a client
 makes only for itself (`membership`, `encrypted`, `deleted`, `refused`) are never
 taken from others: a message claiming one is shown as unsupported, so that
@@ -813,6 +816,40 @@ public hosts, also after redirects); pictures and GIFs are downloaded first, up
 to 100 MB. Like the rest of the message, a preview
 is the sender's word: it need not match what the link leads to, and apps show
 the address before opening it. Apps let the user turn previews off.
+
+### Forwarding
+
+A member can forward a `text`, `image`, `video`, `file`, `gif` or `sticker`
+message to any chat they are in. Calls, deleted messages and types the app does
+not know are not forwarded.
+
+A forward is a new message of the same type, from whoever forwards it, with the
+original's body as it reads on their device (with the latest edit), except:
+
+- `replyTo` is left out, as what it quotes is in the other chat. So is a link
+  preview whose address an edit took out of the text.
+- `"forwarded": n` is added: how many times the message has been forwarded. A
+  forward of one that was not forwarded has 1, a forward of a forward that
+  one's `n` + 1.
+
+Files go as their `MediaRef`s are, keys and `host` included, so nothing is
+uploaded again. A reader on another server gets them through their own, as any
+file (see [Files across servers](#files-verification-typing-and-presence-across-servers)).
+Custom emojis, a sticker's `from` and a GIF's `remote` go along as well.
+
+A forward does not say who wrote the original or where. Apps show "Forwarded",
+or "Forwarded many times" when `n` is 5 or more. A `forwarded` that is not a
+whole number from 1 is ignored, never the message.
+
+- **Only once sent:** a message the server has not taken yet may not have its
+  files uploaded, so it cannot be forwarded.
+- **No edits:** apps do not offer to edit a forward, as its words are someone
+  else's.
+- **A message of the user's own** goes as a `text` message right after the
+  forward. Its `ts` is a millisecond later, so the outbox sends it after.
+
+Apps from before forwarding (1.1.2 and earlier) show a forward as an ordinary
+message from whoever forwarded it.
 
 ### Control messages
 

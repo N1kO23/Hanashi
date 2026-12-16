@@ -13,6 +13,11 @@ a release says so. Each release's notes on GitHub are its section here.
   custom reaction adds the same one, even if you don't have it; a long press
   shows it larger, with who reacted, and adds it to your emojis. Apps from
   1.1.2 and before show its name (`:name:`). Servers need no update.
+- Forward a message to other chats, from its menu: to several at once, with a
+  message of yours after it if you like. A forward says "Forwarded"
+  ("Forwarded many times" once it has been forwarded five times), not who
+  wrote it, and its photos and files are not uploaded again. Apps from 1.1.2
+  and before show it as an ordinary message. Servers need no update.
 
 ## [1.1.2] - 2026-12-14
 

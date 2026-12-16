@@ -11,10 +11,11 @@ server is Go with MariaDB. 0.9 started afresh under a new name (see
   the app. On a computer, drop files onto
   a chat or paste them (or a copied image or screenshot) with Ctrl+V;
   the app asks before sending.
-- Replies, reactions (six quick ones or any emoji), and editing or deleting
-  your own messages for everyone: long-press a message, right-click it, or
-  use the buttons that appear when the mouse is over it. The emoji button
-  next to the input opens a full emoji picker.
+- Replies, reactions (six quick ones, any emoji or a custom one), forwarding
+  to other chats, and editing or deleting your own messages for everyone:
+  long-press a message, right-click it, or use the buttons that appear when
+  the mouse is over it. The emoji button next to the input opens a full emoji
+  picker.
 - GIFs: search KLIPY (if the server has a KLIPY key) or send one you saved.
   Save any GIF from a chat with a long press; saved GIFs follow you to your
   other devices, end-to-end encrypted. GIF files play in chats too.

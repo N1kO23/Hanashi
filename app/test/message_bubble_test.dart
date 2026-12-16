@@ -23,6 +23,12 @@ ChatMessage _media(MessageType type, MediaRef ref, {String? caption}) => ChatMes
   envelope: Envelope.media(conv: 'c', from: _them, type: type, media: ref, caption: caption, now: testNow),
 );
 
+/// [original] as [from] forwarded it, after [times] forwards in all.
+ChatMessage _forwarded(ChatMessage original, {String from = _me, int times = 1}) {
+  final forward = Envelope.forward(conv: 'c', from: from, original: original.envelope, now: testNow);
+  return ChatMessage(envelope: forward.withBody({...forward.body, 'forwarded': times}));
+}
+
 Widget _host(List<Widget> children) => ProviderScope(
   overrides: [chatRepositoryProvider.overrideWithValue(testRepository())],
   child: MaterialApp(
@@ -172,6 +178,48 @@ void main() {
       ]),
     );
     await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/bubbles.png'));
+  });
+
+  testWidgets('a forward says so above what it says, not who wrote it; many times from five', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    await setSurfaceSize(tester, const Size(480, 580));
+    final photo = _media(
+      MessageType.image,
+      const MediaRef(hash: _hash, size: 512000, mime: 'image/jpeg', width: 1280, height: 960),
+      caption: 'The new cafe',
+    );
+    await tester.pumpWidget(
+      _host([
+        MessageBubble(
+          message: _forwarded(_text(_them, 'There is a new cafe near the station.')),
+          isMine: true,
+          senderName: 'Sota',
+        ),
+        MessageBubble(
+          message: _forwarded(photo, from: _them, times: 2),
+          isMine: false,
+          senderName: 'Kumiko',
+          isLastInGroup: false,
+        ),
+        MessageBubble(
+          message: _forwarded(_text(_me, '👍'), from: _them, times: Envelope.forwardedManyTimes),
+          isMine: false,
+          senderName: 'Kumiko',
+          isFirstInGroup: false,
+          isLastInGroup: false,
+        ),
+        MessageBubble(
+          message: _text(_them, 'Not this one.'),
+          isMine: false,
+          senderName: 'Kumiko',
+          isFirstInGroup: false,
+        ),
+      ]),
+    );
+    expect(find.byKey(const Key('forwarded')), findsNWidgets(3));
+    expect(find.text('Forwarded'), findsNWidgets(2));
+    expect(find.text('Forwarded many times'), findsOneWidget);
+    await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/forwarded_bubbles.png'));
   });
 
   test('ordinary text never falls back to the emoji font', () {

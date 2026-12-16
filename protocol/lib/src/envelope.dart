@@ -845,6 +845,10 @@ class Envelope {
   /// Upper bound for the JSON-encoded body. Large content goes in media blobs.
   static const maxBodyBytes = 64 * 1024;
 
+  /// From this many forwards on, a message reads as forwarded many times
+  /// ([timesForwarded]).
+  static const forwardedManyTimes = 5;
+
   final int v;
 
   /// Client-generated ULID; makes retries idempotent across devices.
@@ -915,6 +919,21 @@ class Envelope {
   /// The record of the voice call [call] the sender started.
   factory Envelope.call({required String conv, required String from, required String call, DateTime? now}) =>
       Envelope._new(conv, from, MessageType.call.name, {'call': call}, now);
+
+  /// [original] forwarded by [from] to [conv]: the message as it reads now,
+  /// with one more [timesForwarded]. What it replied to stays behind, as
+  /// does a link preview an edit took out of its text. Its files are the
+  /// original's: nothing is uploaded again. Throws [ArgumentError] unless it
+  /// [canForward].
+  factory Envelope.forward({required String conv, required String from, required Envelope original, DateTime? now}) {
+    if (!original.canForward) throw ArgumentError.value(original.type, 'original', 'cannot be forwarded');
+    final link = original.link;
+    return Envelope._new(conv, from, original.type, {
+      for (final MapEntry(:key, :value) in original.body.entries)
+        if (key != 'replyTo' && key != 'forwarded' && (key != 'link' || link != null)) key: value,
+      'forwarded': original.timesForwarded + 1,
+    }, now);
+  }
 
   /// Adds [emoji] to the sender's reactions to [target], or with [remove]
   /// takes it back. A custom emoji is `:name:`, with its [picture].
@@ -1061,6 +1080,17 @@ class Envelope {
     final reply = body['replyTo'];
     return reply == null ? null : ReplyRef.fromJson(_asMap(reply, 'body.replyTo'));
   }
+
+  /// How many times the message was forwarded on its way here (`"forwarded":
+  /// n`, see [Envelope.forward]); 0 when it was not.
+  int get timesForwarded => switch (body['forwarded']) {
+    final int n when n > 0 && canForward => n,
+    _ => 0,
+  };
+
+  /// It can be forwarded to another chat: something a member wrote or sent,
+  /// not a call's record.
+  bool get canForward => messageType != null && messageType != MessageType.call;
 
   /// The sender's profile key, of a [profileKeyType] message.
   String? get profileKey => type == profileKeyType ? body['key'] as String? : null;

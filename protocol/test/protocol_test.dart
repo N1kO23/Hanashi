@@ -610,7 +610,7 @@ void main() {
         ),
       );
       expect((reply.replyTo!.id, reply.replyTo!.from, reply.replyTo!.text), (original.id, 'yuriko@localhost', 'Hi'));
-      expect(reply.isHidden, isFalse);
+      expect((reply.isHidden, reply.timesForwarded), (false, 0));
       expect(
         () => Envelope.fromJson(
           reply.toJson()
@@ -621,6 +621,90 @@ void main() {
         ),
         throwsFormatException,
       );
+    });
+
+    test('a forward is the message as it reads now, without its reply, and counts the forwards', () {
+      const cat = MediaRef(hash: _hash, size: 900, mime: 'image/png', width: 128, key: 'a2V5');
+      const page = LinkPreview(url: 'https://example.com/a', kind: LinkKind.page, title: 'A page');
+      final text = Envelope.text(
+        conv: 'c1',
+        from: 'kumiko@a',
+        text: ':cat: https://example.com/a',
+        emojis: {'cat': cat},
+        replyTo: ReplyRef(id: newUlid(), from: 'sota@a', text: 'Hi'),
+        link: page,
+      );
+      final now = DateTime.utc(2026, 12, 16);
+      final forward = _roundTrip(Envelope.forward(conv: 'c2', from: 'naoko@b', original: text, now: now));
+      expect(
+        (forward.conv, forward.from, forward.ts, forward.type),
+        ('c2', 'naoko@b', now.millisecondsSinceEpoch, 'text'),
+      );
+      expect(forward.id, isNot(text.id));
+      expect((forward.text, forward.emojis['cat']!.key, forward.link!.url), (text.text, 'a2V5', page.url));
+      expect((forward.replyTo, forward.timesForwarded, text.timesForwarded), (null, 1, 0));
+      // Forwarded on, it counts again.
+      final again = _roundTrip(Envelope.forward(conv: 'c3', from: 'aiko@c', original: forward));
+      expect((again.body['forwarded'], again.timesForwarded, again.text), (2, 2, text.text));
+      // A preview an edit took out of the text stays behind.
+      final edited = text.withBody({...text.body, 'text': 'never mind'});
+      expect(Envelope.forward(conv: 'c2', from: 'naoko@b', original: edited).body.keys.toSet(), {
+        'text',
+        'emojis',
+        'forwarded',
+      });
+
+      // Files go as they are: nothing is uploaded again.
+      const photo = MediaRef(hash: _hash, size: 1234, mime: 'image/jpeg', width: 800, height: 600, key: 'a2V5');
+      final image = Envelope.media(
+        conv: 'c1',
+        from: 'kumiko@a',
+        type: MessageType.image,
+        media: photo,
+        caption: 'look',
+      );
+      final sticker = Envelope.sticker(
+        conv: 'c1',
+        from: 'kumiko@a',
+        sticker: const StickerRef.media(
+          cat,
+          source: StickerSource(pack: 'test-pack', id: '07', title: 'Test pack'),
+        ),
+      );
+      final gif = Envelope.gif(
+        conv: 'c1',
+        from: 'kumiko@a',
+        gif: const GifRef.media(
+          MediaRef(hash: _hash, size: 5000, mime: 'image/gif', width: 100, height: 80, key: 'a2V5'),
+        ),
+      );
+      for (final original in [image, sticker, gif]) {
+        final forward = _roundTrip(Envelope.forward(conv: 'c2', from: 'naoko@b', original: original));
+        expect((forward.type, forward.timesForwarded), (original.type, 1));
+        expect(forward.body..remove('forwarded'), original.body, reason: original.type);
+      }
+
+      // A call's record, a deleted message and what cannot be read yet are
+      // not forwarded; nor is what a later version sends.
+      for (final type in [MessageType.call.name, Envelope.deletedType, Envelope.encryptedType, 'poll']) {
+        final other = Envelope(id: newUlid(), conv: 'c1', from: 'kumiko@a', ts: 0, type: type, body: const {});
+        expect(other.canForward, isFalse, reason: type);
+        expect(() => Envelope.forward(conv: 'c2', from: 'naoko@b', original: other), throwsArgumentError);
+      }
+      expect([text, image, sticker, gif].every((e) => e.canForward), isTrue);
+      // Nor does a call's record, or a malformed count, read as forwarded.
+      for (final (type, count) in [
+        ('call', 2),
+        ('text', 0),
+        ('text', -1),
+        ('text', 1.5),
+        ('text', '3'),
+        ('text', null),
+      ]) {
+        final odd = Envelope(id: newUlid(), conv: 'c1', from: 'a@b', ts: 0, type: type, body: {'forwarded': count});
+        expect(odd.timesForwarded, 0, reason: '$type $count');
+      }
+      expect(Envelope.forwardedManyTimes, 5);
     });
 
     test('reactions, edits and deletions are hidden and point at their target', () {

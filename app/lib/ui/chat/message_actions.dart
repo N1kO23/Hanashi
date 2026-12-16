@@ -11,6 +11,7 @@ import '../media/save_media.dart';
 import '../stickers/sticker_picker.dart';
 import '../theme/hanashi_theme.dart';
 import 'expression_panel.dart';
+import 'forward_dialog.dart';
 import '../media/gif_view.dart';
 import 'gif_picker.dart';
 
@@ -40,6 +41,7 @@ Set<Reaction> myReactions(ChatMessage message, String me) => {
 
 enum _Action {
   reply('Reply', Icons.reply),
+  forward('Forward', Icons.shortcut),
   copy('Copy text', Icons.copy),
   copyLink('Copy link', Icons.link),
   download('Download', Icons.download),
@@ -93,12 +95,16 @@ Future<void> showMessageActions(
   final actions = [
     if (!reactionsOnly) ...[
       _Action.reply,
+      // Once sent: until then, its files may not be on the server.
+      if (message.envelope.canForward && message.state == DeliveryState.sent) _Action.forward,
       if ((message.envelope.text ?? '').isNotEmpty) _Action.copy,
       if (link != null) _Action.copyLink,
       if (media != null) _Action.download,
       if (gif != null) savedGif ? _Action.unsaveGif : _Action.saveGif,
       if (sticker != null) savedSticker ? _Action.unsaveSticker : _Action.saveSticker,
-      if (mine && message.envelope.messageType == MessageType.text) _Action.edit,
+      // Not what the user forwarded: those are someone else's words.
+      if (mine && message.envelope.messageType == MessageType.text && message.envelope.timesForwarded == 0)
+        _Action.edit,
       if (mine) _Action.delete,
     ],
   ];
@@ -165,6 +171,8 @@ Future<void> showMessageActions(
       if (reaction != null) await reactTo(ref, message, reaction, remove: current.contains(reaction));
     case _Choice(action: _Action.reply):
       onReply(message);
+    case _Choice(action: _Action.forward):
+      await forwardMessage(context, message);
     case _Choice(action: _Action.download):
       await saveMedia(context, ref, media!);
     case _Choice(action: _Action.saveGif || _Action.unsaveGif):

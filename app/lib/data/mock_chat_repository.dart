@@ -107,6 +107,24 @@ class MockChatRepository implements ChatRepository {
     ),
   );
 
+  @override
+  Future<void> forward(String messageId, String conversationId, {String? note}) async {
+    final original = _find(messageId);
+    if (original == null || original.state != DeliveryState.sent || !original.envelope.canForward) return;
+    final now = _clock();
+    await _sendOwn(Envelope.forward(conv: conversationId, from: me, original: original.envelope, now: now));
+    if (note == null || note.trim().isEmpty) return;
+    await _sendOwn(
+      Envelope.text(
+        conv: conversationId,
+        from: me,
+        text: note,
+        emojis: _emojisIn(conversationId, note),
+        now: now.add(const Duration(milliseconds: 1)),
+      ),
+    );
+  }
+
   ReplyRef? _quote(String? messageId) {
     final quoted = messageId == null ? null : _find(messageId);
     return quoted == null ? null : ReplyRef(id: quoted.id, from: quoted.senderId, text: quoted.envelope.preview);

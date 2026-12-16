@@ -73,6 +73,12 @@ abstract interface class ChatRepository {
   /// does not have.
   Future<void> sendSticker(String conversationId, StickerRef sticker, {String? replyTo});
 
+  /// Forwards a message, as it reads now, to [conversationId] (see
+  /// [Envelope.forward]), with the user's [note], if any, right after it.
+  /// Nothing is uploaded: its files are on the server already. Only a sent
+  /// message that [Envelope.canForward] goes; anything else is left alone.
+  Future<void> forward(String messageId, String conversationId, {String? note});
+
   /// The GIFs the user saved, most recent first; the same on all of their
   /// devices.
   Stream<List<GifRef>> watchSavedGifs();

@@ -2329,6 +2329,39 @@ void main() {
     }
   });
 
+  test('a forward reaches someone never in the chat it came from, with its file as it was', () async {
+    final server = await _startServer();
+    final sota = await _Device.signIn(server, 'sota', register: true);
+    final kumiko = await _Device.signIn(server, 'kumiko', register: true);
+    final naoko = await _Device.signIn(server, 'naoko', register: true);
+    final first = await _becomeContacts(sota, kumiko);
+    final theirs = await _becomeContacts(naoko, kumiko);
+
+    final files = Directory.systemTemp.createTempSync('hanashi_forward_');
+    addTearDown(() => files.delete(recursive: true));
+    final photo = File('${files.path}/cat.png')
+      ..writeAsBytesSync(img.encodePng(img.Image(width: 320, height: 240)..clear(img.ColorRgb8(200, 120, 160))));
+    await sota.repo.sendAttachment(first, path: photo.path, name: 'cat.png');
+    final [original] = await kumiko.waitForMessages(first, (l) => l.length == 1 && _allDecrypted(l));
+
+    await kumiko.repo.forward(original.id, theirs, note: 'Look at this cat');
+    final [forward, note] = await naoko.waitForMessages(theirs, (l) => l.length == 2 && _allDecrypted(l));
+    expect(
+      (forward.senderId, forward.envelope.messageType, forward.envelope.timesForwarded),
+      (kumiko.me, MessageType.image, 1),
+    );
+    // The same file: nothing was uploaded again.
+    expect(forward.envelope.media!.toJson(), original.envelope.media!.toJson());
+    expect((await naoko.repo.mediaBytes(forward.envelope.media!))!, photo.readAsBytesSync());
+    expect((note.senderId, note.envelope.text, note.envelope.timesForwarded), (kumiko.me, 'Look at this cat', 0));
+
+    // Forwarded on, it counts again.
+    await naoko.repo.forward(forward.id, theirs);
+    final again = (await kumiko.waitForMessages(theirs, (l) => l.length == 3 && _allDecrypted(l))).last;
+    expect((again.senderId, again.envelope.timesForwarded), (naoko.me, 2));
+    expect((await kumiko.repo.mediaBytes(again.envelope.media!))!, photo.readAsBytesSync());
+  });
+
   test('a link preview goes with its text; its pictures are encrypted like any attachment', () async {
     final server = await _startServer();
     final phone = await _Device.signIn(server, 'sota', register: true);
