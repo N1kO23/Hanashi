@@ -3,10 +3,10 @@ module hanashi/server
 go 1.26.0
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/oklog/ulid/v2 v2.1.2
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 )
 
 require (
